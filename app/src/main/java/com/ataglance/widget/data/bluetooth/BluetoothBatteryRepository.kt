@@ -20,6 +20,7 @@ import com.ataglance.widget.model.WatchStatusAlert
 import com.ataglance.widget.widget.AtAGlanceWidgetRenderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class BluetoothBatteryRepository(private val context: Context) {
@@ -57,6 +58,31 @@ class BluetoothBatteryRepository(private val context: Context) {
                 BluetoothDeviceKind.OTHER -> 2
             }
         }
+    }
+
+    /**
+     * Returns true if ANY bonded watch currently has an active Bluetooth ACL link
+     * (either Classic BR/EDR or BLE), regardless of whether battery level is reported.
+     * Prevents false "Left watch behind?" alerts when a dual-transport Pixel Watch
+     * tears down a temporary BLE link while BR/EDR remains connected.
+     */
+    @SuppressLint("MissingPermission")
+    fun isAnyWatchConnected(): Boolean {
+        if (!hasBluetoothPermission()) return false
+        val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        val adapter: BluetoothAdapter = manager?.adapter ?: return false
+        if (!adapter.isEnabled) return false
+
+        val bonded = runCatching { adapter.bondedDevices }.getOrNull() ?: return false
+        for (device in bonded) {
+            if (!isConnected(device)) continue
+            val name = device.name.orEmpty()
+            val majorClass = runCatching { device.bluetoothClass?.majorDeviceClass }.getOrNull()
+            if (classifyDevice(name, majorClass) == BluetoothDeviceKind.WATCH) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun hasBluetoothPermission(): Boolean {
@@ -140,20 +166,39 @@ class BluetoothStateReceiver : BroadcastReceiver() {
                             store.saveAirPodsStatus(null)
                         }
                         if (kind == BluetoothDeviceKind.WATCH && settings.showWatchDisconnectedAlert) {
-                            val label = deviceName.ifBlank { "Pixel Watch" }
-                            store.saveWatchAlert(
-                                WatchStatusAlert(
-                                    type = WatchAlertType.DISCONNECTED_LEFT_BEHIND,
-                                    deviceName = label,
-                                    message = "Left $label behind?",
-                                    postedAtEpochMs = System.currentTimeMillis()
-                                )
-                            )
+                            // Dual-transport Pixel Watch frequently drops its BLE link while BR/EDR
+                            // stays connected. Wait briefly and verify no watch link remains active.
+                            if (repo.isAnyWatchConnected()) {
+                                val currentAlert = store.getSnapshot().watchAlert
+                                if (currentAlert?.type == WatchAlertType.DISCONNECTED_LEFT_BEHIND) {
+                                    store.saveWatchAlert(null)
+                                }
+                            } else {
+                                delay(6_000L)
+                                val stillDisconnected = !repo.isAnyWatchConnected()
+                                if (stillDisconnected) {
+                                    val label = deviceName.ifBlank { "Pixel Watch" }
+                                    store.saveWatchAlert(
+                                        WatchStatusAlert(
+                                            type = WatchAlertType.DISCONNECTED_LEFT_BEHIND,
+                                            deviceName = label,
+                                            message = "Left $label behind?",
+                                            postedAtEpochMs = System.currentTimeMillis()
+                                        )
+                                    )
+                                } else {
+                                    store.saveBluetoothDevices(repo.readConnectedDevices())
+                                    val currentAlert = store.getSnapshot().watchAlert
+                                    if (currentAlert?.type == WatchAlertType.DISCONNECTED_LEFT_BEHIND) {
+                                        store.saveWatchAlert(null)
+                                    }
+                                }
+                            }
                         }
                     }
                     BluetoothDevice.ACTION_ACL_CONNECTED -> {
                         store.saveBluetoothDevices(connectedList)
-                        if (kind == BluetoothDeviceKind.WATCH) {
+                        if (kind == BluetoothDeviceKind.WATCH || repo.isAnyWatchConnected()) {
                             // Clear any charged / left-behind alerts once the watch reconnects
                             store.saveWatchAlert(null)
                         }
@@ -172,6 +217,12 @@ class BluetoothStateReceiver : BroadcastReceiver() {
                             connectedList.add(0, updated)
                         }
                         store.saveBluetoothDevices(connectedList)
+                        if (kind == BluetoothDeviceKind.WATCH || repo.isAnyWatchConnected()) {
+                            val currentAlert = store.getSnapshot().watchAlert
+                            if (currentAlert?.type == WatchAlertType.DISCONNECTED_LEFT_BEHIND) {
+                                store.saveWatchAlert(null)
+                            }
+                        }
                     }
                 }
                 AtAGlanceWidgetRenderer.updateAllWidgets(context)

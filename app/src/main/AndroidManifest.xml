@@ -31,6 +31,9 @@
         <package android:name="com.google.android.apps.wear.companion" />
         <package android:name="com.accuweather.android" />
         <intent>
+            <action android:name="com.google.android.apps.weather.action.VIEW_LOCATION_EXTERNAL" />
+        </intent>
+        <intent>
             <action android:name="android.health.connect.action.HEALTH_HOME_SETTINGS" />
         </intent>
         <intent>
