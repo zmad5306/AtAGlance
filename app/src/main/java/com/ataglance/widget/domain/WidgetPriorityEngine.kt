@@ -268,6 +268,24 @@ object WidgetPriorityEngine {
             }
         }
 
+        // 4.5. Active YouTube Music "Now Playing" card
+        snapshot.activeMedia?.let { media ->
+            val ageMs = if (media.updatedAtEpochMs > 0L) nowEpochMs - media.updatedAtEpochMs else 0L
+            if (media.isPlaying && media.title.isNotBlank() && ageMs in 0..MEDIA_STALE_MS) {
+                val text = if (media.artist.isNotBlank()) {
+                    "${media.title} · ${media.artist}"
+                } else {
+                    media.title
+                }
+                cards += ContextCard(
+                    id = "media_yt_music",
+                    badgeEmoji = "🎵",
+                    text = text,
+                    iconType = ContextIconType.MUSIC
+                )
+            }
+        }
+
         // 5. Overnight Sleep Quality / Sleep Apnea Morning Recap (from Pixel Watch via Health Connect)
         if (settings.showMorningSleepCard) {
             snapshot.sleepSummary?.let { sleep ->
@@ -287,9 +305,32 @@ object WidgetPriorityEngine {
             }
         }
 
+        // 5.5. Connected AirPods via LibrePods (exact Left / Right / Case % & ANC mode)
+        val airPods = snapshot.airPodsStatus?.takeIf { status ->
+            val ageMs = if (status.updatedAtEpochMs > 0L) nowEpochMs - status.updatedAtEpochMs else 0L
+            status.formatDetailLine().isNotBlank() && ageMs in 0..AIRPODS_STALE_MS
+        }
+        if (airPods != null) {
+            val header = if (!airPods.noiseControlMode.isNullOrBlank()) {
+                "${airPods.deviceName} (${airPods.noiseControlMode})"
+            } else {
+                airPods.deviceName
+            }
+            cards += ContextCard(
+                id = "airpods_librepods",
+                badgeEmoji = "🎧",
+                text = "$header · ${airPods.formatDetailLine()}",
+                isUrgent = airPods.isLowBattery,
+                iconType = ContextIconType.EARBUDS
+            )
+        }
+
         // 6. Connected Watch + Earbuds battery summary
         if (validDevices.isNotEmpty()) {
-            val audioDevice = validDevices.firstOrNull { it.kind == BluetoothDeviceKind.AUDIO }
+            val audioDevice = validDevices.firstOrNull {
+                it.kind == BluetoothDeviceKind.AUDIO &&
+                    !(airPods != null && it.deviceName.contains("pod", ignoreCase = true))
+            }
             val otherDevice = validDevices.firstOrNull { it.kind == BluetoothDeviceKind.OTHER }
             when {
                 watchDevice != null && audioDevice != null -> {
@@ -396,10 +437,14 @@ object WidgetPriorityEngine {
         card.id == "watch_low_battery" -> ContextIconType.BATTERY_LOW
         card.id == "weather_rain" -> ContextIconType.RAIN
         card.id == "sleep_recap" -> if (card.isUrgent) ContextIconType.ALERT else ContextIconType.SLEEP
-        card.id == "bluetooth_audio" -> ContextIconType.EARBUDS
+        card.id == "media_yt_music" -> ContextIconType.MUSIC
+        card.id == "airpods_librepods" || card.id == "bluetooth_audio" -> ContextIconType.EARBUDS
         card.id.startsWith("bluetooth_") -> ContextIconType.WATCH
         card.id == "health_steps" -> ContextIconType.STEPS
         card.id == "weather_calm" -> ContextIconType.WEATHER
         else -> ContextIconType.SPARKLE
     }
+
+    private const val MEDIA_STALE_MS = 4 * 3_600_000L
+    private const val AIRPODS_STALE_MS = 6 * 3_600_000L
 }

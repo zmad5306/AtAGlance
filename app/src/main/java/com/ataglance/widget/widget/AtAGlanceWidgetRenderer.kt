@@ -151,10 +151,22 @@ object AtAGlanceWidgetRenderer {
             WidgetAppLaunchers.buildWatchIntent(context),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val validAudioDevice = snapshot.bluetoothDevices
+            .firstOrNull { it.kind == BluetoothDeviceKind.AUDIO && it.batteryPercent in 0..100 }
+        val airPods = snapshot.airPodsStatus?.takeIf { it.displayPercent != null }
+        val preferLibrePods = airPods != null ||
+            (validAudioDevice?.deviceName?.contains("pod", ignoreCase = true) == true)
+
         val audioPendingIntent = PendingIntent.getActivity(
             context,
             REQ_OPEN_AUDIO,
-            WidgetAppLaunchers.buildAudioDeviceIntent(context),
+            WidgetAppLaunchers.buildAudioDeviceIntent(context, preferLibrePods = preferLibrePods),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val youtubeMusicPendingIntent = PendingIntent.getActivity(
+            context,
+            REQ_OPEN_YT_MUSIC,
+            WidgetAppLaunchers.buildYouTubeMusicIntent(context),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val calendarPendingIntent = PendingIntent.getActivity(
@@ -213,7 +225,8 @@ object AtAGlanceWidgetRenderer {
         )
         views.setImageViewResource(R.id.widget_context_icon, contextIconRes)
 
-        val splitParts = if (!compact && activeCard.text.length > 22) {
+        val shouldForceSplit = activeIconType == ContextIconType.MUSIC || activeCard.id == "airpods_librepods"
+        val splitParts = if (!compact && (shouldForceSplit || activeCard.text.length > 22)) {
             activeCard.text.split(" · ", limit = 2)
         } else {
             listOf(activeCard.text)
@@ -239,6 +252,7 @@ object AtAGlanceWidgetRenderer {
             ContextIconType.SLEEP, ContextIconType.ALERT, ContextIconType.STEPS -> healthPendingIntent
             ContextIconType.WATCH, ContextIconType.BATTERY_LOW -> watchPendingIntent
             ContextIconType.EARBUDS -> audioPendingIntent
+            ContextIconType.MUSIC -> youtubeMusicPendingIntent
             ContextIconType.SPARKLE -> openAppPendingIntent
         }
         views.setOnClickPendingIntent(R.id.widget_context_text_group, contextTapIntent)
@@ -334,9 +348,10 @@ object AtAGlanceWidgetRenderer {
             return views
         }
 
-        // 3. Zone 3 — Full-Width Telemetry Bento Strip (Watch Battery, Sleep/SpO2, Steps)
+        // 3. Zone 3 — Full-Width Telemetry Bento Strip (Watch, AirPods/Buds, Sleep/SpO2, Steps)
         val validWatch = snapshot.bluetoothDevices
             .firstOrNull { it.kind == BluetoothDeviceKind.WATCH && it.batteryPercent in 0..100 }
+        val audioPercent = airPods?.displayPercent ?: validAudioDevice?.batteryPercent
         val sleep = if (settings.showMorningSleepCard) {
             snapshot.sleepSummary?.takeIf { SleepCardFormatter.isFreshForStatChip(it, nowEpochMs) }
         } else {
@@ -345,6 +360,7 @@ object AtAGlanceWidgetRenderer {
         val steps = if (settings.showStepsCard) snapshot.stepProgress else null
 
         val showWatch = validWatch != null
+        val showAudio = audioPercent != null
         val showSleep = sleep != null
         val showSteps = steps != null
 
@@ -369,12 +385,41 @@ object AtAGlanceWidgetRenderer {
             views.setViewLayoutMargin(
                 R.id.widget_chip_watch,
                 RemoteViews.MARGIN_END,
-                if (showSleep || showSteps) 6f else 0f,
+                if (showAudio || showSleep || showSteps) 6f else 0f,
                 TypedValue.COMPLEX_UNIT_DIP
             )
             views.setOnClickPendingIntent(R.id.widget_chip_watch, watchPendingIntent)
         } else {
             views.setViewVisibility(R.id.widget_chip_watch, View.GONE)
+        }
+
+        if (showAudio) {
+            val isLowAudio = audioPercent <= 20
+            views.setViewVisibility(R.id.widget_chip_audio, View.VISIBLE)
+            views.setInt(
+                R.id.widget_chip_audio,
+                "setBackgroundResource",
+                if (isLowAudio) R.drawable.bg_stat_chip_warn else R.drawable.bg_stat_chip
+            )
+            views.setImageViewResource(
+                R.id.widget_chip_audio_icon,
+                if (isLowAudio) R.drawable.ic_battery_low else R.drawable.ic_earbuds
+            )
+            views.setColor(
+                R.id.widget_chip_audio_text,
+                "setTextColor",
+                if (isLowAudio) R.color.widget_chip_warn_text else R.color.widget_text_primary
+            )
+            views.setTextViewText(R.id.widget_chip_audio_text, "$audioPercent%")
+            views.setViewLayoutMargin(
+                R.id.widget_chip_audio,
+                RemoteViews.MARGIN_END,
+                if (showSleep || showSteps) 6f else 0f,
+                TypedValue.COMPLEX_UNIT_DIP
+            )
+            views.setOnClickPendingIntent(R.id.widget_chip_audio, audioPendingIntent)
+        } else {
+            views.setViewVisibility(R.id.widget_chip_audio, View.GONE)
         }
 
         if (showSleep) {
@@ -422,7 +467,7 @@ object AtAGlanceWidgetRenderer {
 
         views.setViewVisibility(
             R.id.widget_stats_row,
-            if (showWatch || showSleep || showSteps) View.VISIBLE else View.GONE
+            if (showWatch || showAudio || showSleep || showSteps) View.VISIBLE else View.GONE
         )
 
         // 4. Zone 4 — Full-Width Bottom Action Dock (ADHD Tasks Nag Pill + Daily Anchor Pill)
@@ -545,6 +590,7 @@ object AtAGlanceWidgetRenderer {
             ContextIconType.ALERT -> R.drawable.ic_alert_badge
             ContextIconType.EARBUDS -> R.drawable.ic_earbuds
             ContextIconType.STEPS -> R.drawable.ic_steps
+            ContextIconType.MUSIC -> R.drawable.ic_music_note
             ContextIconType.SPARKLE -> R.drawable.ic_gemini_live
         }
 
@@ -561,4 +607,5 @@ object AtAGlanceWidgetRenderer {
     private const val REQ_OPEN_WATCH = 110
     private const val REQ_OPEN_AUDIO = 111
     private const val REQ_OPEN_CALENDAR = 112
+    private const val REQ_OPEN_YT_MUSIC = 113
 }

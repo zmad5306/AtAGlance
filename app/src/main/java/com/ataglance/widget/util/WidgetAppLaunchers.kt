@@ -3,13 +3,14 @@ package com.ataglance.widget.util
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.Settings
 
 /**
  * Resolves native Pixel / Android apps for each widget tap target (Health/Fitbit,
- * Pixel Watch, Pixel Buds, and Calendar/Outlook) so tapping content opens the real app
- * rather than AtAGlance widget settings.
+ * Pixel Watch, LibrePods / Pixel Buds, YouTube Music, and Calendar/Outlook) so tapping
+ * content opens the real app rather than AtAGlance widget settings.
  */
 object WidgetAppLaunchers {
 
@@ -18,6 +19,8 @@ object WidgetAppLaunchers {
     private const val HEALTH_CONNECT_PACKAGE = "com.google.android.apps.healthdata"
     private const val PIXEL_WATCH_PACKAGE = "com.google.android.apps.wear.companion"
     private const val PIXEL_BUDS_PACKAGE = "com.google.android.apps.wearables.maestro.companion"
+    private const val LIBREPODS_PACKAGE = "me.kavishdevar.librepods"
+    private const val YOUTUBE_MUSIC_PACKAGE = "com.google.android.apps.youtube.music"
     private const val OUTLOOK_PACKAGE = "com.microsoft.office.outlook"
     private const val GOOGLE_CALENDAR_PACKAGE = "com.google.android.calendar"
 
@@ -68,16 +71,31 @@ object WidgetAppLaunchers {
         }
     }
 
-    fun buildAudioDeviceIntent(context: Context): Intent {
+    fun buildAudioDeviceIntent(context: Context, preferLibrePods: Boolean = false): Intent {
         val pm = context.packageManager
-
-        // 1. Pixel Buds app
-        pm.getLaunchIntentForPackage(PIXEL_BUDS_PACKAGE)?.let {
-            return it.withWidgetLaunchFlags()
+        val ordered = if (preferLibrePods) {
+            listOf(LIBREPODS_PACKAGE, PIXEL_BUDS_PACKAGE)
+        } else {
+            listOf(PIXEL_BUDS_PACKAGE, LIBREPODS_PACKAGE)
         }
 
-        // 2. Bluetooth settings fallback
+        for (pkg in ordered) {
+            pm.getLaunchIntentForPackage(pkg)?.let {
+                return it.withWidgetLaunchFlags()
+            }
+        }
+
         return Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun buildYouTubeMusicIntent(context: Context): Intent {
+        val pm = context.packageManager
+        pm.getLaunchIntentForPackage(YOUTUBE_MUSIC_PACKAGE)?.let {
+            return it.withWidgetLaunchFlags()
+        }
+        return Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com")).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }

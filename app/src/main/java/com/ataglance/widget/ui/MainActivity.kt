@@ -1044,6 +1044,12 @@ private fun LiveWidgetPreviewCard(
             it.kind == BluetoothDeviceKind.WATCH && it.batteryPercent in 0..100
         }
     }
+    val audioPercent = remember(snapshot) {
+        snapshot.airPodsStatus?.displayPercent
+            ?: snapshot.bluetoothDevices.firstOrNull {
+                it.kind == BluetoothDeviceKind.AUDIO && it.batteryPercent in 0..100
+            }?.batteryPercent
+    }
     val sleep = if (settings.showMorningSleepCard) {
         snapshot.sleepSummary?.takeIf { SleepCardFormatter.isFreshForStatChip(it, nowMs) }
     } else {
@@ -1352,25 +1358,25 @@ private fun LiveWidgetPreviewCard(
                         }
 
                         // Zone 3: Full-Width Telemetry Bento Strip
-                        if (validWatch != null || sleep != null || steps != null) {
+                        if (validWatch != null || audioPercent != null || sleep != null || steps != null) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(31.dp),
+                                    .height(30.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (validWatch != null) {
                                     val isLow = validWatch.batteryPercent <= settings.watchLowBatteryThreshold
                                     Surface(
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = RoundedCornerShape(999.dp),
                                         color = if (isLow) {
                                             colorResource(R.color.widget_chip_warn_surface)
                                         } else {
                                             colorResource(R.color.widget_chip_surface)
                                         },
                                         modifier = Modifier
-                                            .weight(0.85f)
+                                            .weight(0.8f)
                                             .fillMaxHeight()
                                     ) {
                                         Row(
@@ -1383,10 +1389,48 @@ private fun LiveWidgetPreviewCard(
                                                 contentDescription = null,
                                                 modifier = Modifier.size(14.dp)
                                             )
-                                            Spacer(modifier = Modifier.size(5.dp))
+                                            Spacer(modifier = Modifier.size(4.dp))
                                             Text(
                                                 text = "${validWatch.batteryPercent}%",
                                                 color = if (isLow) {
+                                                    colorResource(R.color.widget_chip_warn_text)
+                                                } else {
+                                                    colorResource(R.color.widget_text_primary)
+                                                },
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                                if (audioPercent != null) {
+                                    val isLowAudio = audioPercent <= 20
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (isLowAudio) {
+                                            colorResource(R.color.widget_chip_warn_surface)
+                                        } else {
+                                            colorResource(R.color.widget_chip_surface)
+                                        },
+                                        modifier = Modifier
+                                            .weight(0.8f)
+                                            .fillMaxHeight()
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center,
+                                            modifier = Modifier.padding(horizontal = 6.dp)
+                                        ) {
+                                            Image(
+                                                painter = painterResource(if (isLowAudio) R.drawable.ic_battery_low else R.drawable.ic_earbuds),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.size(4.dp))
+                                            Text(
+                                                text = "$audioPercent%",
+                                                color = if (isLowAudio) {
                                                     colorResource(R.color.widget_chip_warn_text)
                                                 } else {
                                                     colorResource(R.color.widget_text_primary)

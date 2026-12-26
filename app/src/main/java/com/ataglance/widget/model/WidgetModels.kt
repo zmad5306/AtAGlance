@@ -213,11 +213,51 @@ data class OutlookNotificationAlert(
 )
 
 @Serializable
+data class AirPodsBatteryStatus(
+    val deviceName: String = "AirPods",
+    val leftPercent: Int? = null,
+    val rightPercent: Int? = null,
+    val casePercent: Int? = null,
+    val combinedPercent: Int? = null,
+    val noiseControlMode: String? = null,
+    val updatedAtEpochMs: Long = 0L,
+    val notificationKey: String = ""
+) {
+    val displayPercent: Int?
+        get() = listOfNotNull(leftPercent, rightPercent).minOrNull()
+            ?: combinedPercent
+            ?: casePercent
+
+    val isLowBattery: Boolean
+        get() = (displayPercent ?: 100) <= 20
+
+    fun formatDetailLine(): String {
+        val parts = mutableListOf<String>()
+        if (leftPercent != null) parts += "L $leftPercent%"
+        if (rightPercent != null) parts += "R $rightPercent%"
+        if (casePercent != null) parts += "Case $casePercent%"
+        if (parts.isEmpty() && combinedPercent != null) parts += "$combinedPercent%"
+        return parts.joinToString(" · ")
+    }
+}
+
+@Serializable
+data class MediaPlaybackSnapshot(
+    val packageName: String,
+    val title: String,
+    val artist: String = "",
+    val isPlaying: Boolean = true,
+    val updatedAtEpochMs: Long = 0L
+)
+
+@Serializable
 data class WidgetSnapshot(
     val weather: WeatherSnapshot? = null,
     val nextEvent: CalendarEventItem? = null,
     val activeOutlookNotification: OutlookNotificationAlert? = null,
     val bluetoothDevices: List<BluetoothBatteryInfo> = emptyList(),
+    val airPodsStatus: AirPodsBatteryStatus? = null,
+    val activeMedia: MediaPlaybackSnapshot? = null,
     val watchAlert: WatchStatusAlert? = null,
     val sleepSummary: SleepQualitySummary? = null,
     val stepProgress: StepProgressSnapshot? = null,
@@ -237,6 +277,7 @@ enum class ContextIconType {
     ALERT,
     EARBUDS,
     STEPS,
+    MUSIC,
     SPARKLE
 }
 

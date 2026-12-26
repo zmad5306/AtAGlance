@@ -18,6 +18,8 @@
         <package android:name="com.google.android.apps.fitness" />
         <package android:name="com.google.android.calendar" />
         <package android:name="com.google.android.apps.wearables.maestro.companion" />
+        <package android:name="me.kavishdevar.librepods" />
+        <package android:name="com.google.android.apps.youtube.music" />
         <package android:name="com.google.android.apps.bard" />
         <package android:name="com.google.android.googlequicksearchbox" />
         <package android:name="com.google.android.apps.tasks" />

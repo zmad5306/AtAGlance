@@ -6,9 +6,11 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.ataglance.widget.model.AirPodsBatteryStatus
 import com.ataglance.widget.model.BluetoothBatteryInfo
 import com.ataglance.widget.model.BluetoothDeviceKind
 import com.ataglance.widget.model.CalendarEventItem
+import com.ataglance.widget.model.MediaPlaybackSnapshot
 import com.ataglance.widget.model.OutlookNotificationAlert
 import com.ataglance.widget.model.SleepQualitySummary
 import com.ataglance.widget.model.StepProgressSnapshot
@@ -203,6 +205,27 @@ class WidgetStateStore(private val context: Context) {
             snap.copy(
                 watchAlert = alert,
                 activeCardIndex = if (alert != null) 0 else snap.activeCardIndex,
+                lastUpdatedEpochMs = System.currentTimeMillis()
+            )
+        }
+    }
+
+    suspend fun saveAirPodsStatus(status: AirPodsBatteryStatus?) {
+        updateSnapshot { snap ->
+            snap.copy(
+                airPodsStatus = status,
+                lastUpdatedEpochMs = System.currentTimeMillis()
+            )
+        }
+    }
+
+    suspend fun saveActiveMedia(media: MediaPlaybackSnapshot?) {
+        updateSnapshot { snap ->
+            val wasPlaying = snap.activeMedia?.isPlaying == true
+            val isNowPlaying = media?.isPlaying == true
+            snap.copy(
+                activeMedia = media,
+                activeCardIndex = if (!wasPlaying && isNowPlaying) 0 else snap.activeCardIndex,
                 lastUpdatedEpochMs = System.currentTimeMillis()
             )
         }
