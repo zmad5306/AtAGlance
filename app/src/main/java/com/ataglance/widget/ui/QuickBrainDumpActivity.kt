@@ -88,7 +88,12 @@ class QuickBrainDumpActivity : ComponentActivity() {
                             }
                         }
                         AtAGlanceWidgetRenderer.updateAllWidgets(applicationContext)
-                        if (closeAfter) finish()
+                        if (closeAfter) {
+                            finish()
+                        } else {
+                            val toastMsg = if (isInboxDump) "Saved to Brain Dump Inbox" else "Task added"
+                            Toast.makeText(applicationContext, toastMsg, Toast.LENGTH_SHORT).show()
+                        }
                     }
                 )
             }
@@ -99,31 +104,53 @@ class QuickBrainDumpActivity : ComponentActivity() {
 @Composable
 private fun QuickBrainDumpSheet(
     onDismiss: () -> Unit,
-    onSubmit: suspend (String, String) -> Unit
+    onSubmit: suspend (title: String, dueDateIso: String, isInboxDump: Boolean, closeAfter: Boolean) -> Unit
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
     var text by remember { mutableStateOf("") }
-    var selectedDue by remember { mutableStateOf("today") }
+    var selectedMode by remember { mutableStateOf("inbox") }
     var saving by remember { mutableStateOf(false) }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val spoken = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            ?.trim()
+        if (!spoken.isNullOrBlank()) {
+            text = if (text.isBlank()) spoken else "${text.trim()} $spoken"
+        }
+    }
 
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
     }
 
-    fun submit() {
+    fun submit(closeAfter: Boolean) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || saving) return
         saving = true
+        val isInboxDump = selectedMode == "inbox"
         val today = LocalDate.now()
-        val dueIso = when (selectedDue) {
+        val dueIso = when (selectedMode) {
             "today" -> today.toString()
             "tomorrow" -> today.plusDays(1).toString()
             "overdue" -> today.minusDays(1).toString()
             else -> ""
         }
         scope.launch {
-            onSubmit(trimmed, dueIso)
+            try {
+                onSubmit(trimmed, dueIso, isInboxDump, closeAfter)
+                if (!closeAfter) {
+                    text = ""
+                    focusRequester.requestFocus()
+                }
+            } finally {
+                saving = false
+            }
         }
     }
 
@@ -156,63 +183,129 @@ private fun QuickBrainDumpSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Quick Brain Dump",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Column {
+                        Text(
+                            text = "Quick Brain Dump",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (selectedMode == "inbox") {
+                                "Drops into Inbox for fast triage to Tasks or Keep"
+                            } else {
+                                "Adds directly to your scheduled tasks"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     TextButton(onClick = onDismiss) {
                         Text("Close")
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester),
-                    placeholder = { Text("Capture before it slips away...") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submit() })
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(focusRequester),
+                        placeholder = { Text("Capture before it slips away...") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { submit(closeAfter = true) })
+                    )
+
+                    FilledTonalIconButton(
+                        onClick = {
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(
+                                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                                )
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak a thought or task")
+                            }
+                            runCatching { speechLauncher.launch(intent) }.onFailure {
+                                Toast.makeText(
+                                    context,
+                                    "Voice dictation is not available on this device",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Mic,
+                            contentDescription = "Voice dictation"
+                        )
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     FilterChip(
-                        selected = selectedDue == "today",
-                        onClick = { selectedDue = "today" },
+                        selected = selectedMode == "inbox",
+                        onClick = { selectedMode = "inbox" },
+                        label = { Text("Inbox") }
+                    )
+                    FilterChip(
+                        selected = selectedMode == "today",
+                        onClick = { selectedMode = "today" },
                         label = { Text("Today") }
                     )
                     FilterChip(
-                        selected = selectedDue == "tomorrow",
-                        onClick = { selectedDue = "tomorrow" },
+                        selected = selectedMode == "tomorrow",
+                        onClick = { selectedMode = "tomorrow" },
                         label = { Text("Tomorrow") }
                     )
                     FilterChip(
-                        selected = selectedDue == "overdue",
-                        onClick = { selectedDue = "overdue" },
+                        selected = selectedMode == "overdue",
+                        onClick = { selectedMode = "overdue" },
                         label = { Text("Urgent") }
                     )
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                Button(
-                    onClick = { submit() },
-                    enabled = text.isNotBlank() && !saving,
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(if (saving) "Saving..." else "Add to Tasks & Update Widget")
+                    OutlinedButton(
+                        onClick = { submit(closeAfter = false) },
+                        enabled = text.isNotBlank() && !saving,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text("Save & +1")
+                    }
+                    Button(
+                        onClick = { submit(closeAfter = true) },
+                        enabled = text.isNotBlank() && !saving,
+                        modifier = Modifier.weight(1.4f),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text(
+                            when {
+                                saving -> "Saving..."
+                                selectedMode == "inbox" -> "Dump to Inbox"
+                                else -> "Add Task"
+                            }
+                        )
+                    }
                 }
             }
         }
