@@ -4,16 +4,18 @@
     android:height="22dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Authentic Gemini 4-point sparkle (upper-right) -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M12,2 C12.5,6.4 14.4,9.1 19,9.8 C14.4,10.5 12.5,13.2 12,17.6 C11.5,13.2 9.6,10.5 5,9.8 C9.6,9.1 11.5,6.4 12,2 Z" />
+        android:fillColor="@color/widget_gemini_icon"
+        android:pathData="M16.5,2.5 C16.9,5.5 18.2,7.3 21.2,7.7 C18.2,8.1 16.9,9.9 16.5,12.9 C16.1,9.9 14.8,8.1 11.8,7.7 C14.8,7.3 16.1,5.5 16.5,2.5 Z" />
+    <!-- Three balanced Live voice-wave bars -->
     <path
-        android:fillColor="#DDFFFFFF"
-        android:pathData="M17.5,16.5 m-1.4,0 a1.4,1.4 0 1,0 2.8,0 a1.4,1.4 0 1,0 -2.8,0" />
+        android:fillColor="@color/widget_gemini_icon"
+        android:pathData="M4.2,12.2 C4.2,11.4 4.8,10.8 5.6,10.8 C6.4,10.8 7.0,11.4 7.0,12.2 L7.0,17.8 C7.0,18.6 6.4,19.2 5.6,19.2 C4.8,19.2 4.2,18.6 4.2,17.8 Z" />
     <path
-        android:fillColor="#DDFFFFFF"
-        android:pathData="M4.2,16.2 h1.6 a0.8,0.8 0 0,1 0.8,0.8 v2.8 a0.8,0.8 0 0,1 -0.8,0.8 h-1.6 a0.8,0.8 0 0,1 -0.8,-0.8 v-2.8 a0.8,0.8 0 0,1 0.8,-0.8 Z" />
+        android:fillColor="@color/widget_gemini_icon"
+        android:pathData="M8.6,9.5 C8.6,8.7 9.2,8.1 10.0,8.1 C10.8,8.1 11.4,8.7 11.4,9.5 L11.4,20.1 C11.4,20.9 10.8,21.5 10.0,21.5 C9.2,21.5 8.6,20.9 8.6,20.1 Z" />
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M7.6,14.8 h1.6 a0.8,0.8 0 0,1 0.8,0.8 v5.2 a0.8,0.8 0 0,1 -0.8,0.8 h-1.6 a0.8,0.8 0 0,1 -0.8,-0.8 v-5.2 a0.8,0.8 0 0,1 0.8,-0.8 Z" />
+        android:fillColor="@color/widget_gemini_icon"
+        android:pathData="M13.0,14.2 C13.0,13.4 13.6,12.8 14.4,12.8 C15.2,12.8 15.8,13.4 15.8,14.2 L15.8,18.4 C15.8,19.2 15.2,19.8 14.4,19.8 C13.6,19.8 13.0,19.2 13.0,18.4 Z" />
 </vector>

@@ -54,10 +54,19 @@ class WidgetRefreshWorker(
                 current.tasks.filter { !it.id.startsWith("demo_") }
             }
 
+            val freshMedia = current.activeMedia?.takeIf {
+                it.isPlaying && (now - it.updatedAtEpochMs) in 0..(4 * 3_600_000L)
+            }
+            val freshAirPods = current.airPodsStatus?.takeIf {
+                (now - it.updatedAtEpochMs) in 0..(6 * 3_600_000L)
+            }
+
             current.copy(
                 weather = weather ?: current.weather?.takeUnless { it.sourceLabel == "Demo" },
                 nextEvent = nextEvent,
                 bluetoothDevices = bluetoothDevices,
+                airPodsStatus = freshAirPods,
+                activeMedia = freshMedia,
                 sleepSummary = sleepSummary ?: current.sleepSummary,
                 stepProgress = stepProgress ?: current.stepProgress,
                 tasks = mergedTasks,

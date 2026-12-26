@@ -136,6 +136,9 @@ class BluetoothStateReceiver : BroadcastReceiver() {
                 when (action) {
                     BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                         store.saveBluetoothDevices(connectedList)
+                        if (deviceName.contains("pod", ignoreCase = true)) {
+                            store.saveAirPodsStatus(null)
+                        }
                         if (kind == BluetoothDeviceKind.WATCH && settings.showWatchDisconnectedAlert) {
                             val label = deviceName.ifBlank { "Pixel Watch" }
                             store.saveWatchAlert(

@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
     <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION" />
     <uses-permission android:name="android.permission.health.READ_RESPIRATORY_RATE" />
@@ -13,6 +15,13 @@
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
     <queries>
+        <package android:name="com.google.android.apps.weather" />
+        <package android:name="com.fitbit.FitbitMobile" />
+        <package android:name="com.google.android.apps.fitness" />
+        <package android:name="com.google.android.calendar" />
+        <package android:name="com.google.android.apps.wearables.maestro.companion" />
+        <package android:name="me.kavishdevar.librepods" />
+        <package android:name="com.google.android.apps.youtube.music" />
         <package android:name="com.google.android.apps.bard" />
         <package android:name="com.google.android.googlequicksearchbox" />
         <package android:name="com.google.android.apps.tasks" />
@@ -20,6 +29,10 @@
         <package android:name="com.microsoft.office.outlook" />
         <package android:name="com.google.android.apps.healthdata" />
         <package android:name="com.google.android.apps.wear.companion" />
+        <package android:name="com.accuweather.android" />
+        <intent>
+            <action android:name="android.health.connect.action.HEALTH_HOME_SETTINGS" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VOICE_COMMAND" />
         </intent>
@@ -83,6 +96,14 @@
             android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@style/Theme.AtAGlance.Overlay" />
+
+        <activity
+            android:name=".widget.WidgetTapRouterActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <receiver
             android:name=".widget.AtAGlanceWidgetProvider"

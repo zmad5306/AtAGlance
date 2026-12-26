@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -17,16 +18,20 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -34,8 +39,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Refresh
@@ -71,15 +74,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.ataglance.widget.R
 import com.ataglance.widget.data.WidgetStateStore
 import com.ataglance.widget.data.health.HealthConnectRepository
 import com.ataglance.widget.data.tasks.GoogleTasksAuthDiagnostics
@@ -92,6 +100,7 @@ import com.ataglance.widget.domain.StepFormatter
 import com.ataglance.widget.domain.TaskSummaryCalculator
 import com.ataglance.widget.domain.WidgetPriorityEngine
 import com.ataglance.widget.model.BluetoothDeviceKind
+import com.ataglance.widget.model.ContextIconType
 import com.ataglance.widget.model.NagStyle
 import com.ataglance.widget.model.PlacementMode
 import com.ataglance.widget.model.SleepQualitySummary
@@ -104,7 +113,9 @@ import com.ataglance.widget.util.GeminiLiveAutoTapService
 import com.ataglance.widget.util.GeminiLiveLauncher
 import com.ataglance.widget.widget.AtAGlanceWidgetProvider
 import com.ataglance.widget.widget.AtAGlanceWidgetRenderer
+import com.ataglance.widget.widget.LiveBillboardNotificationManager
 import com.ataglance.widget.worker.WidgetRefreshScheduler
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
@@ -365,6 +376,78 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                             }
                         }
                     }
+                )
+            }
+
+            // 3.5 Always-On Display & Lock Screen Live Updates
+            SectionCard(title = "Always-On Display & Lock Screen") {
+                val hasNotifPerm = remember(permissionTick) {
+                    LiveBillboardNotificationManager.hasNotificationPermission(context)
+                }
+                val hasPromoted = remember(permissionTick) {
+                    LiveBillboardNotificationManager.canPostPromotedNotifications(context)
+                }
+
+                SettingToggleRow(
+                    title = "Live Billboard on AOD & Lock Screen",
+                    subtitle = "Publishes a silent Android Live Update card for right-now context (meetings, YouTube Music, AirPods, rain, overdue tasks) to your Pixel Always-On Display, Lock Screen, and Status Bar.",
+                    checked = settings.liveUpdatesEnabled,
+                    onCheckedChange = { enabled ->
+                        if (enabled && !hasNotifPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                        }
+                        mutateSettings { it.copy(liveUpdatesEnabled = enabled) }
+                    }
+                )
+
+                if (settings.liveUpdatesEnabled) {
+                    if (!hasNotifPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        OutlinedButton(
+                            onClick = {
+                                permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("Allow Notifications for Live Billboard")
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (hasPromoted) {
+                                    "Pixel Live Updates enabled ✓"
+                                } else {
+                                    "Enable Pixel Live Updates for AOD promotion"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (hasPromoted) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            )
+                            TextButton(
+                                onClick = {
+                                    context.startActivity(
+                                        LiveBillboardNotificationManager.buildLiveUpdatesSettingsIntent(context)
+                                    )
+                                }
+                            ) {
+                                Text("Configure")
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Tip: AtAGlance is also enabled for Lock Screen widgets (keyguard) and auto-rotates active context every 5 seconds on your home screen.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -1025,10 +1108,22 @@ private fun LiveWidgetPreviewCard(
 ) {
     val today = remember { LocalDate.now() }
     val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, MMM d") }
+    val nowMs = remember(snapshot) { System.currentTimeMillis() }
     val cards = remember(snapshot, settings) {
-        WidgetPriorityEngine.buildCards(snapshot, settings, System.currentTimeMillis())
+        WidgetPriorityEngine.buildRightNowBillboardCards(snapshot, settings, nowMs)
     }
-    val (activeCard, activeIdx) = WidgetPriorityEngine.selectActiveCard(cards, snapshot.activeCardIndex)
+    var previewIndex by remember(cards.size) { mutableIntStateOf(0) }
+    LaunchedEffect(cards.size) {
+        if (cards.size > 1) {
+            while (true) {
+                delay(5000L)
+                previewIndex = (previewIndex + 1) % cards.size
+            }
+        } else {
+            previewIndex = 0
+        }
+    }
+    val (activeCard, activeIdx) = WidgetPriorityEngine.selectActiveCard(cards, previewIndex)
     val counts = remember(snapshot) { TaskSummaryCalculator.compute(snapshot.tasks, today) }
     val showAnchor = DailyAnchorLogic.shouldShow(settings, today, LocalTime.now())
     val validWatch = remember(snapshot) {
@@ -1036,259 +1131,541 @@ private fun LiveWidgetPreviewCard(
             it.kind == BluetoothDeviceKind.WATCH && it.batteryPercent in 0..100
         }
     }
-    val sleep = if (settings.showMorningSleepCard) snapshot.sleepSummary else null
+    val audioPercent = remember(snapshot) {
+        snapshot.airPodsStatus?.displayPercent
+            ?: snapshot.bluetoothDevices.firstOrNull {
+                it.kind == BluetoothDeviceKind.AUDIO && it.batteryPercent in 0..100
+            }?.batteryPercent
+    }
+    val sleep = if (settings.showMorningSleepCard) {
+        snapshot.sleepSummary?.takeIf { SleepCardFormatter.isFreshForStatChip(it, nowMs) }
+    } else {
+        null
+    }
     val steps = if (settings.showStepsCard) snapshot.stepProgress else null
+    val weather = snapshot.weather
 
     Card(
-        shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            Color(0xFF476359),
-                            Color(0xFF6B5E73),
-                            Color(0xFF9C7E6A)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Realistic Pixel Wallpaper Showcase Frame (Frameless Wallpaper-Native Widget)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                Color(0xFF2B3E52),
+                                Color(0xFF3E455C),
+                                Color(0xFF222836)
+                            )
                         )
                     )
-                )
-                .padding(18.dp)
-        ) {
-            if (settings.placementMode == PlacementMode.BELOW_PIXEL_DATE) {
-                Text(
-                    text = today.format(dateFormatter),
-                    color = Color.White.copy(alpha = 0.85f),
-                    style = MaterialTheme.typography.titleSmall
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val weather = snapshot.weather
-                val compactHiLo = weather?.displayCompactHighLow(settings.useFahrenheit)
-                val primaryText = when (settings.placementMode) {
-                    PlacementMode.TOP_ROW -> {
-                        val d = today.format(dateFormatter)
-                        if (weather != null) "$d · ${weather.iconEmoji} ${weather.displayTemp(settings.useFahrenheit)}" else d
-                    }
-                    PlacementMode.BELOW_PIXEL_DATE -> {
-                        if (weather != null) {
-                            buildString {
-                                append("${weather.iconEmoji} ${weather.displayTemp(settings.useFahrenheit)} · ${weather.conditionText}")
-                                if (compactHiLo != null) append(" · $compactHiLo")
-                            }
-                        } else {
-                            "AtAGlance Ready"
-                        }
-                    }
-                }
-
-                Text(
-                    text = primaryText,
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    if (settings.showQuickAddButton) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.22f))
-                                .clickable { onTestQuickAdd() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                    if (settings.showGeminiLiveButton) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(Color(0x6660A5FA), Color(0x55C084FC))
-                                    )
-                                )
-                                .clickable { onTestGemini() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = "${activeCard.badgeEmoji} ${activeCard.text}",
-                    color = Color.White.copy(alpha = 0.94f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f)
-                )
-                if (activeCard.actionLabel != null) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = Color.White.copy(alpha = 0.24f)
-                    ) {
-                        Text(
-                            text = "${activeCard.actionLabel} ↗",
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-                if (cards.size > 1) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = Color(0x5C141821)
-                    ) {
+                // Frameless 4x2 Pixel System UI Widget Preview (directly on wallpaper)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 172.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                        // Zone 1: Weather & Date Hero + Quick Actions
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "‹",
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelMedium,
+                            Row(
                                 modifier = Modifier
-                                    .clickable { onStepCard(-1, cards.size) }
-                                    .padding(horizontal = 3.dp)
-                            )
-                            Text(
-                                text = "${activeIdx + 1}/${cards.size}",
-                                color = Color.White.copy(alpha = 0.92f),
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            Text(
-                                text = "›",
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier
-                                    .clickable { onStepCard(1, cards.size) }
-                                    .padding(horizontal = 3.dp)
-                            )
-                        }
-                    }
-                }
-            }
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val dateText = today.format(dateFormatter)
+                                if (weather != null) {
+                                    Image(
+                                        painter = painterResource(AtAGlanceWidgetRenderer.resolveWeatherDrawable(weather)),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(34.dp)
+                                    )
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Text(
+                                        text = weather.displayTemp(settings.useFahrenheit),
+                                        color = colorResource(R.color.widget_text_primary),
+                                        fontSize = 34.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        letterSpacing = (-1.0).sp,
+                                        maxLines = 1
+                                    )
+                                    Spacer(modifier = Modifier.size(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        val subtitle = buildString {
+                                            append(weather.conditionText)
+                                            weather.displayCompactHighLow(settings.useFahrenheit)?.let {
+                                                append(" · ")
+                                                append(it)
+                                            }
+                                        }
+                                        Text(
+                                            text = dateText,
+                                            color = colorResource(R.color.widget_text_primary),
+                                            fontSize = 15.sp,
+                                            lineHeight = 18.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = subtitle,
+                                            color = colorResource(R.color.widget_text_secondary),
+                                            fontSize = 12.sp,
+                                            lineHeight = 15.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                } else {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = dateText,
+                                            color = colorResource(R.color.widget_text_primary),
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = "Tap to configure",
+                                            color = colorResource(R.color.widget_text_secondary),
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                }
+                            }
 
-            if (validWatch != null || sleep != null || steps != null) {
-                Spacer(modifier = Modifier.height(7.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (validWatch != null) {
-                        val isLow = validWatch.batteryPercent <= settings.watchLowBatteryThreshold
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (isLow) Color(0x99C2410C) else Color(0x52141821)
-                        ) {
-                            Text(
-                                text = "⌚ ${validWatch.batteryPercent}%",
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (settings.showQuickAddButton) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(colorResource(R.color.widget_action_bg))
+                                            .clickable { onTestQuickAdd() },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Image(
+                                            painter = painterResource(R.drawable.ic_plus),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                if (settings.showGeminiLiveButton) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.linearGradient(
+                                                    listOf(
+                                                        colorResource(R.color.widget_gemini_start),
+                                                        colorResource(R.color.widget_gemini_center),
+                                                        colorResource(R.color.widget_gemini_end)
+                                                    )
+                                                )
+                                            )
+                                            .clickable { onTestGemini() },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Image(
+                                            painter = painterResource(R.drawable.ic_gemini_live),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    }
-                    if (sleep != null) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (sleep.hasLowSpO2Dip) Color(0x99C2410C) else Color(0x52141821)
-                        ) {
-                            Text(
-                                text = "${if (sleep.hasLowSpO2Dip) "⚠" else "🌙"} ${SleepCardFormatter.formatCompactChip(sleep)}",
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                    if (steps != null) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color(0x52141821)
-                        ) {
-                            Text(
-                                text = "👟 ${StepFormatter.formatCompact(steps.stepsToday)}",
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
-            }
 
-            if (counts.hasAlert || showAnchor) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (counts.hasAlert) {
-                        val pillBrush = if (counts.overdue > 0) {
-                            Brush.horizontalGradient(
-                                listOf(Color(0xE6F43F5E), Color(0xE6F97316), Color(0xE6F59E0B))
-                            )
+                        // Zone 2: Priority Context Tonal Card
+                        val contextBg = if (activeCard.isUrgent) {
+                            colorResource(R.color.widget_card_urgent_surface)
                         } else {
-                            Brush.horizontalGradient(listOf(Color(0xCCD97706), Color(0xCCB45309)))
+                            colorResource(R.color.widget_card_surface)
                         }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(pillBrush)
-                                .clickable { onTestQuickClear() }
-                                .padding(horizontal = 12.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = TaskSummaryCalculator.formatCompactNagLabel(counts),
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                        val badgeBg = if (activeCard.isUrgent) {
+                            colorResource(R.color.widget_icon_badge_urgent_bg)
+                        } else {
+                            colorResource(R.color.widget_icon_badge_bg)
                         }
-                    }
+                        val contextTextColor = if (activeCard.isUrgent) {
+                            colorResource(R.color.widget_text_urgent)
+                        } else {
+                            colorResource(R.color.widget_text_primary)
+                        }
+                        val contextSubColor = if (activeCard.isUrgent) {
+                            colorResource(R.color.widget_text_urgent)
+                        } else {
+                            colorResource(R.color.widget_text_secondary)
+                        }
+                        val activeIconType = WidgetPriorityEngine.resolveIconType(activeCard)
+                        val contextIconRes = AtAGlanceWidgetRenderer.resolveContextDrawable(
+                            iconType = activeIconType,
+                            weather = weather
+                        )
+                        val shouldForceSplit = activeIconType == ContextIconType.MUSIC || activeCard.id == "airpods_librepods"
+                        val splitParts = if (shouldForceSplit || activeCard.text.length > 22) {
+                            activeCard.text.split(" · ", limit = 2)
+                        } else {
+                            listOf(activeCard.text)
+                        }
 
-                    if (showAnchor) {
                         Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.White.copy(alpha = 0.22f)
+                            shape = RoundedCornerShape(18.dp),
+                            color = contextBg,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 42.dp)
                         ) {
-                            Text(
-                                text = "○ ${settings.dailyAnchorLabel}",
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = if (activeCard.isUrgent) 10.dp else 2.dp,
+                                        vertical = if (activeCard.isUrgent) 6.dp else 4.dp
+                                    ),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(badgeBg)
+                                        .clickable {
+                                            if (cards.size > 1) previewIndex = (previewIndex + 1) % cards.size
+                                            onStepCard(1, cards.size)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Image(
+                                        painter = painterResource(contextIconRes),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.size(10.dp))
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            if (cards.size > 1) previewIndex = (previewIndex + 1) % cards.size
+                                            onStepCard(1, cards.size)
+                                        },
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = if (splitParts.size == 2) splitParts[0] else activeCard.text,
+                                        color = contextTextColor,
+                                        fontSize = 15.sp,
+                                        lineHeight = 18.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (splitParts.size == 2 && splitParts[1].isNotBlank()) {
+                                        Text(
+                                            text = splitParts[1],
+                                            color = contextSubColor,
+                                            fontSize = 12.sp,
+                                            lineHeight = 15.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                if (activeCard.actionLabel != null) {
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = colorResource(R.color.widget_join_bg)
+                                    ) {
+                                        Text(
+                                            text = activeCard.actionLabel,
+                                            color = colorResource(R.color.widget_join_text),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                                if (cards.size > 1) {
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = colorResource(R.color.widget_pager_bg)
+                                    ) {
+                                        Text(
+                                            text = "${activeIdx + 1}/${cards.size}",
+                                            color = colorResource(R.color.widget_text_secondary),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    }
+
+                        // Zone 3: Full-Width Telemetry Bento Strip
+                        if (validWatch != null || audioPercent != null || sleep != null || steps != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(30.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (validWatch != null) {
+                                    val isLow = validWatch.batteryPercent <= settings.watchLowBatteryThreshold
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (isLow) {
+                                            colorResource(R.color.widget_chip_warn_surface)
+                                        } else {
+                                            colorResource(R.color.widget_chip_surface)
+                                        },
+                                        modifier = Modifier
+                                            .weight(0.8f)
+                                            .fillMaxHeight()
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center,
+                                            modifier = Modifier.padding(horizontal = 6.dp)
+                                        ) {
+                                            Image(
+                                                painter = painterResource(if (isLow) R.drawable.ic_battery_low else R.drawable.ic_watch),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.size(4.dp))
+                                            Text(
+                                                text = "${validWatch.batteryPercent}%",
+                                                color = if (isLow) {
+                                                    colorResource(R.color.widget_chip_warn_text)
+                                                } else {
+                                                    colorResource(R.color.widget_text_primary)
+                                                },
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                                if (audioPercent != null) {
+                                    val isLowAudio = audioPercent <= 20
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (isLowAudio) {
+                                            colorResource(R.color.widget_chip_warn_surface)
+                                        } else {
+                                            colorResource(R.color.widget_chip_surface)
+                                        },
+                                        modifier = Modifier
+                                            .weight(0.8f)
+                                            .fillMaxHeight()
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center,
+                                            modifier = Modifier.padding(horizontal = 6.dp)
+                                        ) {
+                                            Image(
+                                                painter = painterResource(if (isLowAudio) R.drawable.ic_battery_low else R.drawable.ic_earbuds),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.size(4.dp))
+                                            Text(
+                                                text = "$audioPercent%",
+                                                color = if (isLowAudio) {
+                                                    colorResource(R.color.widget_chip_warn_text)
+                                                } else {
+                                                    colorResource(R.color.widget_text_primary)
+                                                },
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                                if (sleep != null) {
+                                    val isDip = sleep.hasLowSpO2Dip
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (isDip) {
+                                            colorResource(R.color.widget_chip_warn_surface)
+                                        } else {
+                                            colorResource(R.color.widget_chip_surface)
+                                        },
+                                        modifier = Modifier
+                                            .weight(1.35f)
+                                            .fillMaxHeight()
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center,
+                                            modifier = Modifier.padding(horizontal = 6.dp)
+                                        ) {
+                                            Image(
+                                                painter = painterResource(if (isDip) R.drawable.ic_alert_badge else R.drawable.ic_sleep_moon),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.size(5.dp))
+                                            Text(
+                                                text = SleepCardFormatter.formatCompactChip(sleep),
+                                                color = if (isDip) {
+                                                    colorResource(R.color.widget_chip_warn_text)
+                                                } else {
+                                                    colorResource(R.color.widget_text_primary)
+                                                },
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                if (steps != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = colorResource(R.color.widget_chip_surface),
+                                        modifier = Modifier
+                                            .weight(0.85f)
+                                            .fillMaxHeight()
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center,
+                                            modifier = Modifier.padding(horizontal = 6.dp)
+                                        ) {
+                                            Image(
+                                                painter = painterResource(R.drawable.ic_steps),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.size(5.dp))
+                                            Text(
+                                                text = StepFormatter.formatCompact(steps.stepsToday),
+                                                color = colorResource(R.color.widget_text_primary),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Zone 4: Full-Width Bottom Action Dock (Tasks Nag + Daily Anchor)
+                        if (counts.hasAlert || showAnchor) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(34.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (counts.hasAlert) {
+                                    val pillBrush = if (counts.overdue > 0) {
+                                        Brush.horizontalGradient(
+                                            listOf(Color(0xFFD93025), Color(0xFFE65100), Color(0xFFF29900))
+                                        )
+                                    } else {
+                                        Brush.horizontalGradient(listOf(Color(0xFFE37400), Color(0xFFEA8600)))
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(pillBrush)
+                                            .clickable { onTestQuickClear() }
+                                            .padding(start = 11.dp, end = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Image(
+                                            painter = painterResource(
+                                                if (counts.inbox > 0 && counts.overdue == 0) {
+                                                    R.drawable.ic_inbox_tray
+                                                } else {
+                                                    R.drawable.ic_tasks_dot
+                                                }
+                                            ),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(modifier = Modifier.size(6.dp))
+                                        Text(
+                                            text = TaskSummaryCalculator.formatCompactNagLabel(counts),
+                                            color = Color.White,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Image(
+                                            painter = painterResource(R.drawable.ic_chevron_right_white),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                }
+
+                                if (showAnchor) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = colorResource(R.color.widget_anchor_surface),
+                                        modifier = Modifier.fillMaxHeight()
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(start = 11.dp, end = 13.dp)
+                                        ) {
+                                            Image(
+                                                painter = painterResource(R.drawable.ic_anchor_circle),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.size(5.dp))
+                                            Text(
+                                                text = settings.dailyAnchorLabel,
+                                                color = colorResource(R.color.widget_anchor_text),
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                 }
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
 
             Button(
                 onClick = onPinWidget,
@@ -1298,32 +1675,33 @@ private fun LiveWidgetPreviewCard(
                 Text("Add Widget to Pixel Home Screen")
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onTestQuickAdd,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
                 ) {
-                    Text("+ Dump", color = Color.White)
+                    Text("+ Dump", maxLines = 1, softWrap = false)
                 }
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onTestQuickClear,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
                 ) {
-                    Text("Tasks", color = Color.White)
+                    Text("Tasks", maxLines = 1, softWrap = false)
                 }
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onTestGemini,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
                 ) {
-                    Text("✦ Live", color = Color.White)
+                    Text("Gemini Live", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

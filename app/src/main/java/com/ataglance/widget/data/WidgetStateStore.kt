@@ -6,9 +6,11 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.ataglance.widget.model.AirPodsBatteryStatus
 import com.ataglance.widget.model.BluetoothBatteryInfo
 import com.ataglance.widget.model.BluetoothDeviceKind
 import com.ataglance.widget.model.CalendarEventItem
+import com.ataglance.widget.model.MediaPlaybackSnapshot
 import com.ataglance.widget.model.OutlookNotificationAlert
 import com.ataglance.widget.model.SleepQualitySummary
 import com.ataglance.widget.model.StepProgressSnapshot
@@ -208,6 +210,27 @@ class WidgetStateStore(private val context: Context) {
         }
     }
 
+    suspend fun saveAirPodsStatus(status: AirPodsBatteryStatus?) {
+        updateSnapshot { snap ->
+            snap.copy(
+                airPodsStatus = status,
+                lastUpdatedEpochMs = System.currentTimeMillis()
+            )
+        }
+    }
+
+    suspend fun saveActiveMedia(media: MediaPlaybackSnapshot?) {
+        updateSnapshot { snap ->
+            val wasPlaying = snap.activeMedia?.isPlaying == true
+            val isNowPlaying = media?.isPlaying == true
+            snap.copy(
+                activeMedia = media,
+                activeCardIndex = if (!wasPlaying && isNowPlaying) 0 else snap.activeCardIndex,
+                lastUpdatedEpochMs = System.currentTimeMillis()
+            )
+        }
+    }
+
     /**
      * Generates a realistic demo snapshot matching the 4x2 Pixel Launcher design,
      * including Pixel Watch battery, overnight sleep apnea metrics, steps, overdue tasks,
@@ -248,11 +271,26 @@ class WidgetStateStore(private val context: Context) {
                     updatedAtEpochMs = nowEpochMs
                 ),
                 BluetoothBatteryInfo(
-                    deviceName = "Pixel Buds Pro",
-                    batteryPercent = 84,
+                    deviceName = "AirPods Pro",
+                    batteryPercent = 88,
                     kind = BluetoothDeviceKind.AUDIO,
                     updatedAtEpochMs = nowEpochMs
                 )
+            ),
+            airPodsStatus = AirPodsBatteryStatus(
+                deviceName = "AirPods Pro",
+                leftPercent = 92,
+                rightPercent = 88,
+                casePercent = 74,
+                noiseControlMode = "ANC",
+                updatedAtEpochMs = nowEpochMs
+            ),
+            activeMedia = MediaPlaybackSnapshot(
+                packageName = "com.google.android.apps.youtube.music",
+                title = "Midnight City",
+                artist = "M83",
+                isPlaying = true,
+                updatedAtEpochMs = nowEpochMs
             ),
             sleepSummary = SleepQualitySummary(
                 totalSleepMinutes = 438, // 7h 18m

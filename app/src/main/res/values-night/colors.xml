@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Seamless Wallpaper-Native Pixel System UI Tokens (Dark Mode) -->
+    <color name="widget_surface">@android:color/transparent</color>
+    <color name="widget_surface_stroke">@android:color/transparent</color>
+
+    <!-- Priority Context Row -->
+    <color name="widget_card_surface">@android:color/transparent</color>
+    <color name="widget_card_urgent_surface">@android:color/transparent</color>
+    <color name="widget_icon_badge_bg">#57263042</color>
+    <color name="widget_icon_badge_urgent_bg">#99D93025</color>
+
+    <!-- Typography & Icons -->
+    <color name="widget_text_primary">#FFFFFFFF</color>
+    <color name="widget_text_secondary">#D9FFFFFF</color>
+    <color name="widget_text_urgent">#FFFFFFFF</color>
+    <color name="widget_text_shadow">#75000000</color>
+    <color name="widget_icon_primary">#F5FFFFFF</color>
+    <color name="widget_icon_muted">#CCFFFFFF</color>
+
+    <!-- Quick Action Buttons -->
+    <color name="widget_action_bg">#61263042</color>
+    <color name="widget_action_icon">#FFFFFFFF</color>
+    <color name="widget_gemini_start">#854285F4</color>
+    <color name="widget_gemini_center">#858B5CF6</color>
+    <color name="widget_gemini_end">#856366F1</color>
+    <color name="widget_gemini_icon">#FFFFFFFF</color>
+
+    <!-- Join CTA & Pager -->
+    <color name="widget_join_bg">@android:color/system_accent1_200</color>
+    <color name="widget_join_text">@android:color/system_accent1_900</color>
+    <color name="widget_pager_bg">#52263042</color>
+
+    <!-- Telemetry Strip Chips -->
+    <color name="widget_chip_surface">#57263042</color>
+    <color name="widget_chip_warn_surface">#A6C5221F</color>
+    <color name="widget_chip_warn_text">#FFFFFFFF</color>
+
+    <!-- Daily Anchor Pill -->
+    <color name="widget_anchor_surface">#61263042</color>
+    <color name="widget_anchor_text">#F5FFFFFF</color>
+</resources>

@@ -1,9 +1,13 @@
 package com.ataglance.widget.domain
 
+import com.ataglance.widget.data.bluetooth.LibrePodsNotificationParser
 import com.ataglance.widget.data.weather.OpenMeteoRainResolver
+import com.ataglance.widget.model.AirPodsBatteryStatus
 import com.ataglance.widget.model.BluetoothBatteryInfo
 import com.ataglance.widget.model.BluetoothDeviceKind
 import com.ataglance.widget.model.CalendarEventItem
+import com.ataglance.widget.model.ContextIconType
+import com.ataglance.widget.model.MediaPlaybackSnapshot
 import com.ataglance.widget.model.SleepQualitySummary
 import com.ataglance.widget.model.StepProgressSnapshot
 import com.ataglance.widget.model.TaskItem
@@ -339,10 +343,100 @@ class WidgetPriorityEngineTest {
             WidgetPriorityEngine.resolveIconType(SleepCardFormatter.formatCard(dipSleep))
         )
         assertEquals(
-            com.ataglance.widget.model.ContextIconType.CALENDAR,
+            ContextIconType.CALENDAR,
             WidgetPriorityEngine.resolveIconType(
                 com.ataglance.widget.model.ContextCard(id = "meeting_soon_1", badgeEmoji = "📅", text = "Sync")
             )
         )
+    }
+
+    @Test
+    fun librePodsParserExtractsLeftRightCaseAndNoiseControl() {
+        val labeled = LibrePodsNotificationParser.parse(
+            title = "Zach's AirPods Pro",
+            text = "Left: 92% · Right: 88% · Case: 74% · Noise Cancellation",
+            nowEpochMs = 1_700_000_000_000L
+        )
+        assertEquals("Zach's AirPods Pro", labeled?.deviceName)
+        assertEquals(92, labeled?.leftPercent)
+        assertEquals(88, labeled?.rightPercent)
+        assertEquals(74, labeled?.casePercent)
+        assertEquals(88, labeled?.displayPercent)
+        assertEquals("ANC", labeled?.noiseControlMode)
+        assertEquals("L 92% · R 88% · Case 74%", labeled?.formatDetailLine())
+
+        val positional = LibrePodsNotificationParser.parse(
+            title = "LibrePods",
+            text = "95%  90%  60%",
+            nowEpochMs = 1_700_000_000_000L
+        )
+        assertEquals("AirPods", positional?.deviceName)
+        assertEquals(95, positional?.leftPercent)
+        assertEquals(90, positional?.rightPercent)
+        assertEquals(60, positional?.casePercent)
+
+        val disconnected = LibrePodsNotificationParser.parse(
+            title = "LibrePods",
+            text = "AirPods disconnected"
+        )
+        assertNull(disconnected)
+    }
+
+    @Test
+    fun priorityEngineIncludesYouTubeMusicAndLibrePodsAirPodsCards() {
+        val now = Instant.parse("2026-12-25T10:00:00Z").toEpochMilli()
+        val snapshot = WidgetSnapshot(
+            activeMedia = MediaPlaybackSnapshot(
+                packageName = "com.google.android.apps.youtube.music",
+                title = "Midnight City",
+                artist = "M83",
+                isPlaying = true,
+                updatedAtEpochMs = now - 60_000L
+            ),
+            airPodsStatus = AirPodsBatteryStatus(
+                deviceName = "AirPods Pro",
+                leftPercent = 92,
+                rightPercent = 88,
+                casePercent = 74,
+                noiseControlMode = "ANC",
+                updatedAtEpochMs = now - 30_000L
+            ),
+            bluetoothDevices = listOf(
+                BluetoothBatteryInfo("Pixel Watch", 74, BluetoothDeviceKind.WATCH),
+                BluetoothBatteryInfo("Zach's AirPods Pro", 90, BluetoothDeviceKind.AUDIO)
+            )
+        )
+
+        val cards = WidgetPriorityEngine.buildCards(
+            snapshot = snapshot,
+            settings = WidgetSettings(),
+            nowEpochMs = now,
+            zoneId = ZoneOffset.UTC
+        )
+
+        assertEquals("media_yt_music", cards[0].id)
+        assertEquals("Midnight City · M83", cards[0].text)
+        assertEquals(ContextIconType.MUSIC, WidgetPriorityEngine.resolveIconType(cards[0]))
+
+        val airPodsCard = cards.first { it.id == "airpods_librepods" }
+        assertEquals("AirPods Pro (ANC) · L 92% · R 88% · Case 74%", airPodsCard.text)
+        assertEquals(ContextIconType.EARBUDS, WidgetPriorityEngine.resolveIconType(airPodsCard))
+        assertFalse(cards.any { it.id == "bluetooth_watch_and_audio" })
+        assertTrue(cards.any { it.id == "bluetooth_watch" })
+
+        val billboard = WidgetPriorityEngine.buildRightNowBillboardCards(
+            snapshot = snapshot.copy(
+                weather = WeatherSnapshot(68, 72, 55, "Partly Cloudy", "⛅"),
+                stepProgress = StepProgressSnapshot(4620, 8000, now)
+            ),
+            settings = WidgetSettings(),
+            nowEpochMs = now,
+            zoneId = ZoneOffset.UTC
+        )
+        assertTrue(billboard.any { it.id == "media_yt_music" })
+        assertTrue(billboard.any { it.id == "airpods_librepods" })
+        assertFalse(billboard.any { it.id == "weather_calm" })
+        assertFalse(billboard.any { it.id == "bluetooth_watch" })
+        assertFalse(billboard.any { it.id == "health_steps" })
     }
 }

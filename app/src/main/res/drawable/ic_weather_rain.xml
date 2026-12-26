@@ -1,20 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="18dp"
-    android:height="18dp"
+    android:width="32dp"
+    android:height="32dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Soft rain cloud -->
+    <path
+        android:fillColor="#FFAEC8F2"
+        android:pathData="M6.4,15.2 L16.6,15.2 C18.8,15.2 20.5,13.5 20.5,11.4 C20.5,9.4 19.0,7.8 17.0,7.5 C16.3,5.2 14.2,3.6 11.6,3.6 C9.2,3.6 7.2,5.0 6.4,7.1 C4.4,7.4 2.8,9.1 2.8,11.1 C2.8,13.4 4.4,15.2 6.4,15.2 Z" />
+    <!-- Google Blue rain droplets -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="2.0"
+        android:strokeColor="#FF4285F4"
+        android:strokeWidth="2.1"
         android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M6.5,15 L17,15 C18.8,15 20.2,13.7 20.2,12 C20.2,10.4 19,9.1 17.4,8.9 C16.9,6.7 14.9,5 12.5,5 C10.4,5 8.6,6.3 7.9,8.1 C5.8,8.3 4,9.9 4,11.9 C4,13.6 5.1,15 6.5,15 Z" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="2.0"
-        android:strokeLineCap="round"
-        android:pathData="M8.5,18 L7.5,20.5 M12.5,18 L11.5,20.5 M16.5,18 L15.5,20.5" />
+        android:pathData="M8.0,17.5 L7.0,20.4 M12.4,17.5 L11.4,20.4 M16.8,17.5 L15.8,20.4" />
 </vector>
