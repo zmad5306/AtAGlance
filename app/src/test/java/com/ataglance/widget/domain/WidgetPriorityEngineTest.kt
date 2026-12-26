@@ -243,4 +243,49 @@ class WidgetPriorityEngineTest {
         val stepCard = cards.first { it.id == "health_steps" }
         assertTrue(stepCard.text.contains("Quick walk?"))
     }
+
+    @Test
+    fun sleepCardFormatIsCompactForWidgetWidth() {
+        val summary = SleepQualitySummary(
+            totalSleepMinutes = 438, // 7h 18m
+            avgSpO2Pct = 95,
+            minSpO2Pct = 91
+        )
+        val card = SleepCardFormatter.formatCard(summary)
+        assertEquals("😴", card.badgeEmoji)
+        assertEquals("7h 18m · SpO2 95% (min 91%)", card.text)
+    }
+
+    @Test
+    fun invalidWatchBatteryDoesNotTriggerLowBatteryAndStepGoalUsesLiveSettings() {
+        val morningMs = Instant.parse("2026-12-25T10:00:00Z").toEpochMilli()
+        val afternoonMs = Instant.parse("2026-12-25T15:00:00Z").toEpochMilli()
+        val snapshot = WidgetSnapshot(
+            bluetoothDevices = listOf(
+                BluetoothBatteryInfo("Pixel Watch", -1, BluetoothDeviceKind.WATCH)
+            ),
+            stepProgress = StepProgressSnapshot(
+                stepsToday = 4620,
+                goalSteps = 8000,
+                updatedAtEpochMs = morningMs
+            )
+        )
+
+        val morningCards = WidgetPriorityEngine.buildCards(
+            snapshot = snapshot,
+            settings = WidgetSettings(dailyStepGoal = 10000, watchLowBatteryThreshold = 25),
+            nowEpochMs = morningMs,
+            zoneId = ZoneOffset.UTC
+        )
+        assertFalse(morningCards.any { it.id == "watch_low_battery" })
+        assertEquals("4,620 / 10,000 steps", morningCards.first { it.id == "health_steps" }.text)
+
+        val afternoonCards = WidgetPriorityEngine.buildCards(
+            snapshot = snapshot,
+            settings = WidgetSettings(dailyStepGoal = 10000),
+            nowEpochMs = afternoonMs,
+            zoneId = ZoneOffset.UTC
+        )
+        assertTrue(afternoonCards.first { it.id == "health_steps" }.text.contains("Quick walk?"))
+    }
 }

@@ -132,7 +132,8 @@ data class WatchStatusAlert(
     val type: WatchAlertType,
     val deviceName: String,
     val message: String,
-    val postedAtEpochMs: Long
+    val postedAtEpochMs: Long,
+    val notificationKey: String = ""
 )
 
 /**

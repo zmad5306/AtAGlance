@@ -273,6 +273,19 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                                 store.updateSnapshot { store.buildDemoSnapshot() }
                                 AtAGlanceWidgetRenderer.updateAllWidgets(context)
                             } else {
+                                store.updateSnapshot { current ->
+                                    current.copy(
+                                        weather = current.weather?.takeUnless { it.sourceLabel == "Demo" },
+                                        nextEvent = current.nextEvent?.takeUnless { it.id.startsWith("demo_") },
+                                        bluetoothDevices = emptyList(),
+                                        watchAlert = null,
+                                        sleepSummary = null,
+                                        stepProgress = null,
+                                        tasks = current.tasks.filter { !it.id.startsWith("demo_") },
+                                        activeCardIndex = 0
+                                    )
+                                }
+                                AtAGlanceWidgetRenderer.updateAllWidgets(context)
                                 WidgetRefreshScheduler.triggerImmediate(context)
                             }
                         }

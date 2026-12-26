@@ -88,7 +88,8 @@ class OutlookNotificationListener : NotificationListenerService() {
             type = WatchAlertType.CHARGED_PUT_BACK_ON,
             deviceName = "Pixel Watch",
             message = "Watch 100% · Put it back on",
-            postedAtEpochMs = notification.postTime.takeIf { it > 0 } ?: System.currentTimeMillis()
+            postedAtEpochMs = notification.postTime.takeIf { it > 0 } ?: System.currentTimeMillis(),
+            notificationKey = notification.key
         )
 
         scope.launch {
@@ -114,7 +115,9 @@ class OutlookNotificationListener : NotificationListenerService() {
             scope.launch {
                 val store = WidgetStateStore(applicationContext)
                 val current = store.getSnapshot().watchAlert
-                if (current?.type == WatchAlertType.CHARGED_PUT_BACK_ON) {
+                if (current?.type == WatchAlertType.CHARGED_PUT_BACK_ON &&
+                    (current.notificationKey.isBlank() || current.notificationKey == notification.key)
+                ) {
                     store.saveWatchAlert(null)
                     AtAGlanceWidgetRenderer.updateAllWidgets(applicationContext)
                 }
