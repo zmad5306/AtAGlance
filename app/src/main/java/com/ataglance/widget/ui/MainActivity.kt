@@ -2,7 +2,10 @@ package com.ataglance.widget.ui
 
 import android.Manifest
 import android.appwidget.AppWidgetManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -34,11 +37,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +71,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -76,6 +82,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ataglance.widget.data.WidgetStateStore
 import com.ataglance.widget.data.health.HealthConnectRepository
+import com.ataglance.widget.data.tasks.GoogleTasksAuthDiagnostics
 import com.ataglance.widget.data.tasks.GoogleTasksAuthManager
 import com.ataglance.widget.data.tasks.GoogleTasksRepository
 import com.ataglance.widget.data.tasks.GoogleTasksSignInAttempt
@@ -92,6 +99,7 @@ import com.ataglance.widget.model.WeatherProviderType
 import com.ataglance.widget.model.WidgetSettings
 import com.ataglance.widget.model.WidgetSnapshot
 import com.ataglance.widget.ui.theme.AtAGlanceTheme
+import com.ataglance.widget.util.AppSigningInfo
 import com.ataglance.widget.util.GeminiLiveLauncher
 import com.ataglance.widget.widget.AtAGlanceWidgetProvider
 import com.ataglance.widget.widget.AtAGlanceWidgetRenderer
@@ -140,6 +148,8 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
     var hasHealthConnect by remember { mutableStateOf(false) }
     var googleAuthBusy by remember { mutableStateOf(false) }
     var googleAuthMessage by remember { mutableStateOf<String?>(null) }
+    var googleAuthIsError by remember { mutableStateOf(false) }
+    val appSigningSha1 = remember(context) { AppSigningInfo.getSha1Fingerprint(context) }
 
     LaunchedEffect(permissionTick) {
         hasHealthConnect = healthRepo.hasAnyReadPermissions()
@@ -179,6 +189,7 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
     suspend fun finishGoogleSignIn(accessToken: String) {
         val updated = store.updateSettings { it.copy(googleTasksSignedIn = true) }
         val remoteTasks = googleTasksRepo.fetchRemoteTasks(updated, tokenOverride = accessToken)
+        googleAuthIsError = false
         if (remoteTasks != null) {
             store.updateSnapshot { snap ->
                 val localKeep = snap.tasks.filter {
@@ -202,10 +213,15 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
         scope.launch {
             googleAuthBusy = true
             try {
-                googleAuthManager.extractAccessTokenFromResult(result.data)
+                googleAuthManager.extractAccessTokenFromResult(result.resultCode, result.data)
                     .onSuccess { token -> finishGoogleSignIn(token) }
                     .onFailure { err ->
-                        googleAuthMessage = err.message ?: "Google sign-in canceled."
+                        googleAuthIsError = true
+                        googleAuthMessage = err.message ?: GoogleTasksAuthDiagnostics.formatNullIntentResult(
+                            resultCode = result.resultCode,
+                            packageName = context.packageName,
+                            sha1 = appSigningSha1
+                        )
                     }
             } finally {
                 googleAuthBusy = false
@@ -653,12 +669,22 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                         }
                         TextButton(
                             onClick = {
-                                googleAuthMessage = "Signed out of Google Tasks"
-                                mutateSettings {
-                                    it.copy(
-                                        googleTasksSignedIn = false,
-                                        googleTasksAccountEmail = ""
-                                    )
+                                scope.launch {
+                                    store.updateSettings {
+                                        it.copy(
+                                            googleTasksSignedIn = false,
+                                            googleTasksAccountEmail = ""
+                                        )
+                                    }
+                                    store.updateSnapshot { snap ->
+                                        snap.copy(
+                                            tasks = snap.tasks.filterNot { it.syncedWithGoogle },
+                                            lastUpdatedEpochMs = System.currentTimeMillis()
+                                        )
+                                    }
+                                    AtAGlanceWidgetRenderer.updateAllWidgets(context)
+                                    googleAuthIsError = false
+                                    googleAuthMessage = "Signed out of Google Tasks"
                                 }
                             }
                         ) {
@@ -681,6 +707,7 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                             scope.launch {
                                 googleAuthBusy = true
                                 googleAuthMessage = null
+                                googleAuthIsError = false
                                 try {
                                     when (val attempt = googleAuthManager.beginInteractiveSignIn()) {
                                         is GoogleTasksSignInAttempt.Authorized -> {
@@ -693,6 +720,7 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                                             )
                                         }
                                         is GoogleTasksSignInAttempt.Failed -> {
+                                            googleAuthIsError = true
                                             googleAuthMessage = attempt.message
                                             Toast.makeText(context, attempt.message, Toast.LENGTH_LONG).show()
                                         }
@@ -716,11 +744,89 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                 }
 
                 googleAuthMessage?.let { statusMsg ->
-                    Text(
-                        text = statusMsg,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (googleAuthIsError) {
+                            MaterialTheme.colorScheme.errorContainer
+                        } else {
+                            MaterialTheme.colorScheme.primaryContainer
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = statusMsg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (googleAuthIsError) {
+                                MaterialTheme.colorScheme.onErrorContainer
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            },
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "OAuth App Fingerprint",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            FilledTonalButton(
+                                onClick = {
+                                    val sha1 = appSigningSha1
+                                    if (sha1 != null) {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        clipboard?.setPrimaryClip(
+                                            ClipData.newPlainText("AtAGlance APK SHA-1", sha1)
+                                        )
+                                        Toast.makeText(context, "Copied SHA-1 to clipboard", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(context, "Signing SHA-1 unavailable", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                enabled = appSigningSha1 != null,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = "Copy SHA-1",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text("Copy SHA-1")
+                            }
+                        }
+                        Text(
+                            text = "Package: ${context.packageName}",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "SHA-1: ${appSigningSha1 ?: "Unavailable"}",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Register this package + SHA-1 in Google Cloud Console → Clients → Android, enable Google Tasks API, and add your account under Audience → Test users.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 var showManualToken by remember(settings.googleTasksBearerToken) {

@@ -30,3 +30,23 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Open **AtAGlance** on your Pixel, tap **Add Widget to Pixel Home Screen**, grant Health Connect, Bluetooth, Notification Mirror, Calendar, and Location permissions, ensure **Fitbit → Health Connect** sync is enabled for overnight sleep/SpO2, and flip off **Preview Demo Data** when you're ready for live data.
+
+## Google Tasks Sign-In & Stable CI Keystore Setup
+
+Google Play Services verifies the app's package name (`com.ataglance.widget`) and APK signing SHA-1 against an Android OAuth 2.0 Client ID in Google Cloud Console.
+
+1. **Keep a stable SHA-1 in GitHub Actions (optional, recommended):**
+   Generate a keystore once (or reuse your local `~/.android/debug.keystore`):
+   ```bash
+   keytool -genkey -v -keystore ataglance-debug.keystore \
+     -storepass android -alias androiddebugkey -keypass android \
+     -keyalg RSA -keysize 2048 -validity 10000 \
+     -dname "CN=Android Debug,O=Android,C=US"
+   base64 -i ataglance-debug.keystore | tr -d '\n'
+   ```
+   Add the base64 output as the repository secret **`ANDROID_KEYSTORE_BASE64`** (and optionally `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` if using custom credentials). If `ANDROID_KEYSTORE_BASE64` is not set, CI falls back cleanly to Gradle's default ephemeral debug keystore.
+2. **Register the SHA-1 in Google Cloud Console:**
+   - Enable the **Google Tasks API**.
+   - Under **Google Auth Platform → Audience**, add your Google account as a **Test user** (scope: `https://www.googleapis.com/auth/tasks`).
+   - Under **Clients → Create client → Android**, enter package `com.ataglance.widget` and the **SHA-1** shown in the app's **Google Tasks Sync → OAuth App Fingerprint** card (or printed in the GitHub Actions job summary).
+

@@ -111,6 +111,14 @@ object DailyAnchorLogic {
 }
 
 object SleepCardFormatter {
+    private const val MAX_STAT_CHIP_AGE_MS = 24 * 3_600_000L
+
+    fun isFreshForStatChip(sleep: SleepQualitySummary, nowEpochMs: Long): Boolean {
+        if (sleep.wakeEpochMs <= 0L) return true
+        val ageMs = nowEpochMs - sleep.wakeEpochMs
+        return ageMs in 0L..MAX_STAT_CHIP_AGE_MS
+    }
+
     fun formatCard(sleep: SleepQualitySummary): ContextCard {
         val duration = sleep.formattedDuration()
         val hasDip = sleep.hasLowSpO2Dip
@@ -288,7 +296,7 @@ object WidgetPriorityEngine {
                     cards += ContextCard(
                         id = "bluetooth_watch_and_audio",
                         badgeEmoji = "⌚",
-                        text = "${watchDevice.batteryPercent}% · 🎧 ${audioDevice.batteryPercent}%"
+                        text = "${watchDevice.batteryPercent}% · Buds ${audioDevice.batteryPercent}%"
                     )
                 }
                 watchDevice != null -> {

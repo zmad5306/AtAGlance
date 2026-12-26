@@ -175,7 +175,11 @@ object AtAGlanceWidgetRenderer {
         // 3. Glanceable 4x2 Health & Device Stat Strip (Watch Battery, Sleep/SpO2, Steps)
         val validWatch = snapshot.bluetoothDevices
             .firstOrNull { it.kind == BluetoothDeviceKind.WATCH && it.batteryPercent in 0..100 }
-        val sleep = if (settings.showMorningSleepCard) snapshot.sleepSummary else null
+        val sleep = if (settings.showMorningSleepCard) {
+            snapshot.sleepSummary?.takeIf { SleepCardFormatter.isFreshForStatChip(it, nowEpochMs) }
+        } else {
+            null
+        }
         val steps = if (settings.showStepsCard) snapshot.stepProgress else null
 
         var visibleStats = 0

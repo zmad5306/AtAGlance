@@ -19,6 +19,26 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val customKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    val customKeystoreFile = customKeystorePath?.let { file(it) }?.takeIf { it.exists() }
+    if (customKeystoreFile != null) {
+        signingConfigs {
+            getByName("debug") {
+                val resolvedStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "android"
+                storeFile = customKeystoreFile
+                storePassword = resolvedStorePassword
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "androiddebugkey"
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: resolvedStorePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
