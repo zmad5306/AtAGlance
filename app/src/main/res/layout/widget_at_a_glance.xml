@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent"
+    android:gravity="top"
+    android:orientation="horizontal"
+    android:paddingStart="12dp"
+    android:paddingTop="6dp"
+    android:paddingEnd="10dp"
+    android:paddingBottom="6dp">
+
+    <!-- Left Content Column: Transparent Pixel At a Glance stack -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:paddingEnd="8dp">
+
+        <!-- Row 1: Primary Headline (Date + Weather or Weather Headline) -->
+        <TextView
+            android:id="@+id/widget_primary_line"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif"
+            android:maxLines="1"
+            android:shadowColor="#66000000"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="4"
+            android:text="Thu, Dec 25  ·  ⛅ 68°"
+            android:textColor="#FFFFFFFF"
+            android:textSize="19sp" />
+
+        <!-- Row 2: Contextual Priority Line + Optional Join Chip -->
+        <LinearLayout
+            android:id="@+id/widget_context_row"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_context_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:shadowColor="#66000000"
+                android:shadowDx="0"
+                android:shadowDy="1"
+                android:shadowRadius="4"
+                android:text="📅 Design Sync in 12m"
+                android:textColor="#F2FFFFFF"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/widget_join_chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_join_chip"
+                android:fontFamily="sans-serif-medium"
+                android:paddingStart="10dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="2dp"
+                android:text="@string/action_join"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/widget_card_counter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:fontFamily="sans-serif"
+                android:shadowColor="#55000000"
+                android:shadowRadius="3"
+                android:text="1/3"
+                android:textColor="#B3FFFFFF"
+                android:textSize="11sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Row 3: ADHD Nag Pill + Daily Anchor Chip -->
+        <LinearLayout
+            android:id="@+id/widget_pills_row"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <!-- ADHD Overdue / Due-Today Nag Pill -->
+            <FrameLayout
+                android:id="@+id/widget_tasks_nag_container"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:contentDescription="@string/cd_tasks_nag"
+                android:visibility="visible">
+
+                <!-- Lava Blobs Animated Background (ViewFlipper with ImageViews for RemoteViews safety) -->
+                <ViewFlipper
+                    android:id="@+id/widget_lava_flipper"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:autoStart="true"
+                    android:flipInterval="2400"
+                    android:inAnimation="@anim/lava_fade_in"
+                    android:outAnimation="@anim/lava_fade_out"
+                    android:visibility="visible">
+
+                    <ImageView
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@null"
+                        android:scaleType="fitXY"
+                        android:src="@drawable/bg_lava_frame_1" />
+
+                    <ImageView
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@null"
+                        android:scaleType="fitXY"
+                        android:src="@drawable/bg_lava_frame_2" />
+
+                    <ImageView
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@null"
+                        android:scaleType="fitXY"
+                        android:src="@drawable/bg_lava_frame_3" />
+                </ViewFlipper>
+
+                <!-- Breathing Glow Animated Background -->
+                <ViewFlipper
+                    android:id="@+id/widget_breathe_flipper"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:autoStart="true"
+                    android:flipInterval="2000"
+                    android:inAnimation="@anim/lava_fade_in"
+                    android:outAnimation="@anim/lava_fade_out"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@null"
+                        android:scaleType="fitXY"
+                        android:src="@drawable/bg_breathe_dim" />
+
+                    <ImageView
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@null"
+                        android:scaleType="fitXY"
+                        android:src="@drawable/bg_breathe_bright" />
+                </ViewFlipper>
+
+                <!-- Static High-Contrast Overdue or Warm Amber Today Pill Background -->
+                <ImageView
+                    android:id="@+id/widget_static_nag_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/bg_tasks_high_contrast"
+                    android:visibility="gone" />
+
+                <!-- Pill Label Text -->
+                <TextView
+                    android:id="@+id/widget_tasks_nag_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center_vertical"
+                    android:paddingStart="13dp"
+                    android:paddingEnd="13dp"
+                    android:shadowColor="#55000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="2"
+                    android:text="3 overdue · 2 today"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="13sp" />
+            </FrameLayout>
+
+            <!-- Daily Anchor Dismissible Chip -->
+            <TextView
+                android:id="@+id/widget_anchor_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_anchor_pill"
+                android:contentDescription="@string/cd_daily_anchor"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center_vertical"
+                android:paddingStart="11dp"
+                android:paddingEnd="11dp"
+                android:shadowColor="#44000000"
+                android:shadowRadius="2"
+                android:text="○ Meds"
+                android:textColor="#F5FFFFFF"
+                android:textSize="12sp"
+                android:visibility="visible" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Right Quick Actions: Circular Frosted (+) and Gemini Live -->
+    <LinearLayout
+        android:id="@+id/widget_actions_row"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="1dp">
+
+        <ImageButton
+            android:id="@+id/widget_quick_add_btn"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_frosted_action_circle"
+            android:contentDescription="@string/cd_quick_add"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_plus" />
+
+        <ImageButton
+            android:id="@+id/widget_gemini_btn"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="7dp"
+            android:background="@drawable/bg_gemini_action_circle"
+            android:contentDescription="@string/cd_gemini_live"
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_gemini_live" />
+    </LinearLayout>
+</LinearLayout>

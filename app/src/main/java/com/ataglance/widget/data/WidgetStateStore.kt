@@ -1,0 +1,204 @@
+package com.ataglance.widget.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.ataglance.widget.model.BluetoothBatteryInfo
+import com.ataglance.widget.model.CalendarEventItem
+import com.ataglance.widget.model.OutlookNotificationAlert
+import com.ataglance.widget.model.TaskItem
+import com.ataglance.widget.model.WeatherSnapshot
+import com.ataglance.widget.model.WidgetSettings
+import com.ataglance.widget.model.WidgetSnapshot
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.time.LocalDate
+import java.util.UUID
+
+private val Context.atAGlanceDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "at_a_glance_store"
+)
+
+class WidgetStateStore(private val context: Context) {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    private val settingsKey = stringPreferencesKey("widget_settings_json")
+    private val snapshotKey = stringPreferencesKey("widget_snapshot_json")
+
+    val settingsFlow: Flow<WidgetSettings> = context.atAGlanceDataStore.data.map { prefs ->
+        prefs[settingsKey]?.let { raw ->
+            runCatching { json.decodeFromString<WidgetSettings>(raw) }.getOrNull()
+        } ?: WidgetSettings()
+    }
+
+    val snapshotFlow: Flow<WidgetSnapshot> = context.atAGlanceDataStore.data.map { prefs ->
+        prefs[snapshotKey]?.let { raw ->
+            runCatching { json.decodeFromString<WidgetSnapshot>(raw) }.getOrNull()
+        } ?: WidgetSnapshot()
+    }
+
+    suspend fun getSettings(): WidgetSettings = settingsFlow.first()
+
+    suspend fun getSnapshot(): WidgetSnapshot = snapshotFlow.first()
+
+    suspend fun updateSettings(transform: (WidgetSettings) -> WidgetSettings): WidgetSettings {
+        var updated = WidgetSettings()
+        context.atAGlanceDataStore.edit { prefs ->
+            val current = prefs[settingsKey]?.let {
+                runCatching { json.decodeFromString<WidgetSettings>(it) }.getOrNull()
+            } ?: WidgetSettings()
+            updated = transform(current)
+            prefs[settingsKey] = json.encodeToString(updated)
+        }
+        return updated
+    }
+
+    suspend fun updateSnapshot(transform: (WidgetSnapshot) -> WidgetSnapshot): WidgetSnapshot {
+        var updated = WidgetSnapshot()
+        context.atAGlanceDataStore.edit { prefs ->
+            val current = prefs[snapshotKey]?.let {
+                runCatching { json.decodeFromString<WidgetSnapshot>(it) }.getOrNull()
+            } ?: WidgetSnapshot()
+            updated = transform(current)
+            prefs[snapshotKey] = json.encodeToString(updated)
+        }
+        return updated
+    }
+
+    suspend fun addLocalTask(title: String, dueDateIso: String = LocalDate.now().toString()): TaskItem {
+        val item = TaskItem(
+            id = "local_${UUID.randomUUID()}",
+            title = title.trim(),
+            dueDateIso = dueDateIso,
+            completed = false,
+            syncedWithGoogle = false
+        )
+        updateSnapshot { snap ->
+            snap.copy(
+                tasks = listOf(item) + snap.tasks,
+                lastUpdatedEpochMs = System.currentTimeMillis()
+            )
+        }
+        return item
+    }
+
+    suspend fun toggleTaskCompleted(taskId: String): TaskItem? {
+        var toggled: TaskItem? = null
+        updateSnapshot { snap ->
+            val newTasks = snap.tasks.map { t ->
+                if (t.id == taskId) {
+                    val updated = t.copy(completed = !t.completed)
+                    toggled = updated
+                    updated
+                } else {
+                    t
+                }
+            }
+            snap.copy(
+                tasks = newTasks,
+                lastUpdatedEpochMs = System.currentTimeMillis()
+            )
+        }
+        return toggled
+    }
+
+    suspend fun markDailyAnchorDone(today: LocalDate = LocalDate.now()) {
+        updateSettings { it.copy(dailyAnchorCompletedDate = today.toString()) }
+    }
+
+    suspend fun resetDailyAnchor() {
+        updateSettings { it.copy(dailyAnchorCompletedDate = "") }
+    }
+
+    suspend fun cycleActiveCard(totalCards: Int) {
+        if (totalCards <= 1) return
+        updateSnapshot { snap ->
+            snap.copy(activeCardIndex = (snap.activeCardIndex + 1) % totalCards)
+        }
+    }
+
+    suspend fun saveOutlookNotification(alert: OutlookNotificationAlert?) {
+        updateSnapshot { snap ->
+            snap.copy(
+                activeOutlookNotification = alert,
+                activeCardIndex = 0,
+                lastUpdatedEpochMs = System.currentTimeMillis()
+            )
+        }
+    }
+
+    suspend fun saveBluetoothDevice(info: BluetoothBatteryInfo?) {
+        updateSnapshot { snap ->
+            snap.copy(
+                bluetoothDevice = info,
+                lastUpdatedEpochMs = System.currentTimeMillis()
+            )
+        }
+    }
+
+    /**
+     * Generates a realistic demo snapshot matching the Pixel Launcher mockup so the
+     * widget looks immediately useful right after installation before APIs are configured.
+     */
+    fun buildDemoSnapshot(nowEpochMs: Long = System.currentTimeMillis()): WidgetSnapshot {
+        val today = LocalDate.now()
+        val yesterday = today.minusDays(1).toString()
+        val twoDaysAgo = today.minusDays(2).toString()
+        val todayIso = today.toString()
+
+        return WidgetSnapshot(
+            weather = WeatherSnapshot(
+                temperatureF = 68,
+                highF = 72,
+                lowF = 55,
+                conditionText = "Partly Cloudy",
+                iconEmoji = "⛅",
+                rainStartsInMinutes = 35,
+                rainProbabilityPct = 65,
+                updatedAtEpochMs = nowEpochMs,
+                sourceLabel = "Demo"
+            ),
+            nextEvent = CalendarEventItem(
+                id = "demo_sync",
+                title = "Design Sync",
+                startEpochMs = nowEpochMs + 12 * 60_000L,
+                endEpochMs = nowEpochMs + 42 * 60_000L,
+                location = "Microsoft Teams",
+                joinUrl = "https://teams.microsoft.com/l/meetup-join/demo",
+                source = "Outlook"
+            ),
+            bluetoothDevice = BluetoothBatteryInfo(
+                deviceName = "Pixel Buds Pro",
+                batteryPercent = 84,
+                updatedAtEpochMs = nowEpochMs
+            ),
+            tasks = listOf(
+                TaskItem("demo_1", "Submit Q4 expense report", twoDaysAgo, completed = false),
+                TaskItem("demo_2", "Renew car registration", yesterday, completed = false),
+                TaskItem("demo_3", "Reply to insurance email", yesterday, completed = false),
+                TaskItem("demo_4", "Pick up prescription", todayIso, completed = false),
+                TaskItem("demo_5", "Review PR #42 before 5pm", todayIso, completed = false)
+            ),
+            activeCardIndex = 0,
+            lastUpdatedEpochMs = nowEpochMs
+        )
+    }
+
+    suspend fun ensureSeededDemoTasksIfEmpty() {
+        val settings = getSettings()
+        val snap = getSnapshot()
+        if (settings.demoModeEnabled && snap.tasks.isEmpty() && snap.weather == null) {
+            updateSnapshot { buildDemoSnapshot() }
+        }
+    }
+}
