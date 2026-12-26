@@ -135,7 +135,7 @@ class WidgetPriorityEngineTest {
         assertEquals("Join", cards[0].actionLabel)
         assertTrue(cards[1].text.contains("Rain in ~20m"))
         assertEquals("⌚", cards[2].badgeEmoji)
-        assertEquals("74% · 🎧 82%", cards[2].text)
+        assertEquals("74% · Buds 82%", cards[2].text)
         assertTrue(cards[3].text.contains("Cloudy"))
 
         val (cycled, idx) = WidgetPriorityEngine.selectActiveCard(cards, 5)
@@ -254,6 +254,11 @@ class WidgetPriorityEngineTest {
         val card = SleepCardFormatter.formatCard(summary)
         assertEquals("😴", card.badgeEmoji)
         assertEquals("7h 18m · SpO2 95% (min 91%)", card.text)
+
+        val wakeMs = Instant.parse("2026-12-25T07:00:00Z").toEpochMilli()
+        val withWake = summary.copy(wakeEpochMs = wakeMs)
+        assertTrue(SleepCardFormatter.isFreshForStatChip(withWake, wakeMs + 12 * 3_600_000L))
+        assertFalse(SleepCardFormatter.isFreshForStatChip(withWake, wakeMs + 26 * 3_600_000L))
     }
 
     @Test

@@ -58,10 +58,22 @@ class GoogleTasksAuthManager(private val context: Context) {
         if (intent == null) {
             return Result.failure(IllegalStateException("Sign-in canceled."))
         }
-        return runCatching {
+        try {
             val result = authClient.getAuthorizationResultFromIntent(intent)
-            result.accessToken?.takeIf { it.isNotBlank() }
-                ?: error("No Google Tasks access token returned.")
+            val token = result.accessToken?.takeIf { it.isNotBlank() }
+            if (token != null) {
+                return Result.success(token)
+            }
+            return Result.failure(IllegalStateException("No Google Tasks access token returned."))
+        } catch (e: ApiException) {
+            val message = if (e.statusCode == STATUS_CANCELED) {
+                "Sign-in canceled."
+            } else {
+                "Google sign-in failed (code ${e.statusCode})."
+            }
+            return Result.failure(IllegalStateException(message, e))
+        } catch (e: Exception) {
+            return Result.failure(e)
         }
     }
 
@@ -91,6 +103,7 @@ class GoogleTasksAuthManager(private val context: Context) {
 
     companion object {
         const val TASKS_SCOPE = "https://www.googleapis.com/auth/tasks"
+        private const val STATUS_CANCELED = 16
     }
 }
 

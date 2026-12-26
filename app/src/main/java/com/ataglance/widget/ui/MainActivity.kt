@@ -1,6 +1,7 @@
 package com.ataglance.widget.ui
 
 import android.Manifest
+import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
@@ -199,6 +200,10 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
     val googleAuthLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) {
+            googleAuthMessage = "Sign-in canceled."
+            return@rememberLauncherForActivityResult
+        }
         scope.launch {
             googleAuthBusy = true
             try {
@@ -653,12 +658,21 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                         }
                         TextButton(
                             onClick = {
-                                googleAuthMessage = "Signed out of Google Tasks"
-                                mutateSettings {
-                                    it.copy(
-                                        googleTasksSignedIn = false,
-                                        googleTasksAccountEmail = ""
-                                    )
+                                scope.launch {
+                                    store.updateSettings {
+                                        it.copy(
+                                            googleTasksSignedIn = false,
+                                            googleTasksAccountEmail = ""
+                                        )
+                                    }
+                                    store.updateSnapshot { snap ->
+                                        snap.copy(
+                                            tasks = snap.tasks.filterNot { it.syncedWithGoogle },
+                                            lastUpdatedEpochMs = System.currentTimeMillis()
+                                        )
+                                    }
+                                    AtAGlanceWidgetRenderer.updateAllWidgets(context)
+                                    googleAuthMessage = "Signed out of Google Tasks"
                                 }
                             }
                         ) {
