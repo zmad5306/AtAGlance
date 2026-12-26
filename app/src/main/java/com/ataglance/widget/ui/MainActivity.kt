@@ -1313,31 +1313,38 @@ private fun LiveWidgetPreviewCard(
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            modifier = Modifier.height(36.dp)
                                         ) {
-                                            Image(
-                                                painter = painterResource(R.drawable.ic_chevron_left),
-                                                contentDescription = null,
+                                            Box(
                                                 modifier = Modifier
-                                                    .size(18.dp)
-                                                    .clickable { onStepCard(-1, cards.size) }
-                                                    .padding(3.dp)
-                                            )
+                                                    .size(width = 34.dp, height = 36.dp)
+                                                    .clickable { onStepCard(-1, cards.size) },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Image(
+                                                    painter = painterResource(R.drawable.ic_chevron_left),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
                                             Text(
                                                 text = "${activeIdx + 1}/${cards.size}",
                                                 color = colorResource(R.color.widget_text_secondary),
-                                                fontSize = 11.5.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.Medium
                                             )
-                                            Image(
-                                                painter = painterResource(R.drawable.ic_chevron_right),
-                                                contentDescription = null,
+                                            Box(
                                                 modifier = Modifier
-                                                    .size(18.dp)
-                                                    .clickable { onStepCard(1, cards.size) }
-                                                    .padding(3.dp)
-                                            )
+                                                    .size(width = 34.dp, height = 36.dp)
+                                                    .clickable { onStepCard(1, cards.size) },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Image(
+                                                    painter = painterResource(R.drawable.ic_chevron_right),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }

@@ -204,41 +204,38 @@
         <LinearLayout
             android:id="@+id/widget_pager_container"
             android:layout_width="wrap_content"
-            android:layout_height="22dp"
+            android:layout_height="30dp"
             android:layout_marginStart="5dp"
             android:background="@drawable/bg_pager_pill"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="2dp"
-            android:paddingEnd="2dp"
             android:visibility="gone">
 
             <ImageView
                 android:id="@+id/widget_prev_card_btn"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
                 android:contentDescription="@string/cd_prev_card"
-                android:padding="3dp"
+                android:padding="8dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_chevron_left" />
 
             <TextView
                 android:id="@+id/widget_card_counter"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:fontFamily="sans-serif-medium"
-                android:paddingStart="1dp"
-                android:paddingEnd="1dp"
+                android:gravity="center"
                 android:text="1/5"
                 android:textColor="@color/widget_text_secondary"
                 android:textSize="11sp" />
 
             <ImageView
                 android:id="@+id/widget_next_card_btn"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
                 android:contentDescription="@string/cd_next_card"
-                android:padding="3dp"
+                android:padding="8dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_chevron_right" />
         </LinearLayout>
