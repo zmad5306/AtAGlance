@@ -16,6 +16,7 @@
         <package android:name="com.google.android.apps.bard" />
         <package android:name="com.google.android.googlequicksearchbox" />
         <package android:name="com.google.android.apps.tasks" />
+        <package android:name="com.google.android.keep" />
         <package android:name="com.microsoft.office.outlook" />
         <package android:name="com.google.android.apps.healthdata" />
         <package android:name="com.google.android.apps.wear.companion" />
@@ -24,6 +25,9 @@
         </intent>
         <intent>
             <action android:name="android.intent.action.ASSIST" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
     </queries>
 
@@ -87,6 +91,8 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.ataglance.widget.ACTION_CYCLE_CARD" />
+                <action android:name="com.ataglance.widget.ACTION_PREV_CARD" />
+                <action android:name="com.ataglance.widget.ACTION_NEXT_CARD" />
                 <action android:name="com.ataglance.widget.ACTION_CHECK_ANCHOR" />
                 <action android:name="com.ataglance.widget.ACTION_LAUNCH_GEMINI_LIVE" />
                 <action android:name="com.ataglance.widget.ACTION_REFRESH" />

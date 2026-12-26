@@ -38,7 +38,7 @@ class WidgetRefreshWorker(
 
         val weather = WeatherRepository(applicationContext).fetchWeather(settings)
         val nextEvent = OutlookCalendarRepository(applicationContext).fetchNextEvent(settings, now)
-        val remoteTasks = GoogleTasksRepository().fetchRemoteTasks(settings)
+        val remoteTasks = GoogleTasksRepository(applicationContext).fetchRemoteTasks(settings)
         val bluetoothDevices = BluetoothBatteryRepository(applicationContext).readConnectedDevices()
         val healthRepo = HealthConnectRepository(applicationContext)
         val sleepSummary = healthRepo.fetchLatestSleepSummary()
@@ -46,7 +46,9 @@ class WidgetRefreshWorker(
 
         store.updateSnapshot { current ->
             val mergedTasks = if (remoteTasks != null) {
-                val unsyncedLocal = current.tasks.filter { !it.syncedWithGoogle && !it.id.startsWith("demo_") }
+                val unsyncedLocal = current.tasks.filter {
+                    (!it.syncedWithGoogle || it.isInboxDump) && !it.id.startsWith("demo_")
+                }
                 unsyncedLocal + remoteTasks
             } else {
                 current.tasks.filter { !it.id.startsWith("demo_") }

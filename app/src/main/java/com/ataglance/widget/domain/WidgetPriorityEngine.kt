@@ -2,6 +2,7 @@ package com.ataglance.widget.domain
 
 import com.ataglance.widget.model.BluetoothDeviceKind
 import com.ataglance.widget.model.ContextCard
+import com.ataglance.widget.model.ContextIconType
 import com.ataglance.widget.model.SleepQualitySummary
 import com.ataglance.widget.model.TaskCounts
 import com.ataglance.widget.model.TaskItem
@@ -40,9 +41,14 @@ object TaskSummaryCalculator {
         var overdue = 0
         var dueToday = 0
         var upcoming = 0
+        var inbox = 0
 
         for (task in tasks) {
             if (task.completed) continue
+            if (task.isInboxDump) {
+                inbox++
+                continue
+            }
             if (task.dueDateIso.isBlank()) {
                 upcoming++
                 continue
@@ -55,19 +61,38 @@ object TaskSummaryCalculator {
                 else -> upcoming++
             }
         }
-        return TaskCounts(overdue = overdue, dueToday = dueToday, upcoming = upcoming)
+        return TaskCounts(overdue = overdue, dueToday = dueToday, upcoming = upcoming, inbox = inbox)
     }
 
     fun isOverdue(task: TaskItem, today: LocalDate): Boolean {
-        if (task.completed || task.dueDateIso.isBlank()) return false
+        if (task.completed || task.isInboxDump || task.dueDateIso.isBlank()) return false
         val parsed = runCatching { LocalDate.parse(task.dueDateIso.take(10)) }.getOrNull() ?: return false
         return parsed.isBefore(today)
     }
 
     fun isDueToday(task: TaskItem, today: LocalDate): Boolean {
-        if (task.completed || task.dueDateIso.isBlank()) return false
+        if (task.completed || task.isInboxDump || task.dueDateIso.isBlank()) return false
         val parsed = runCatching { LocalDate.parse(task.dueDateIso.take(10)) }.getOrNull() ?: return false
         return parsed.isEqual(today)
+    }
+
+    fun formatCompactNagLabel(counts: TaskCounts): String {
+        val parts = mutableListOf<String>()
+        if (counts.overdue > 0) parts += "${counts.overdue} late"
+        if (counts.inbox > 0) parts += "${counts.inbox} inbox"
+        if (counts.dueToday > 0 && parts.size < 2) parts += "${counts.dueToday} today"
+        return parts.joinToString(" · ")
+    }
+}
+
+object StepFormatter {
+    fun formatCompact(steps: Int): String {
+        val safe = steps.coerceAtLeast(0)
+        return if (safe >= 1000) {
+            String.format(Locale.US, "%.1fk", safe / 1000.0)
+        } else {
+            safe.toString()
+        }
     }
 }
 
@@ -116,8 +141,18 @@ object SleepCardFormatter {
             id = "sleep_recap",
             badgeEmoji = if (hasDip) "⚠️" else "😴",
             text = detail,
-            isUrgent = hasDip
+            isUrgent = hasDip,
+            iconType = if (hasDip) ContextIconType.ALERT else ContextIconType.SLEEP
         )
+    }
+
+    fun formatCompactChip(sleep: SleepQualitySummary): String {
+        val duration = sleep.formattedCompactDuration()
+        return when {
+            sleep.hasLowSpO2Dip && sleep.minSpO2Pct != null -> "$duration · ${sleep.minSpO2Pct}%"
+            sleep.avgSpO2Pct != null -> "$duration · ${sleep.avgSpO2Pct}%"
+            else -> duration
+        }
     }
 }
 
@@ -339,9 +374,24 @@ object WidgetPriorityEngine {
 
     fun selectActiveCard(cards: List<ContextCard>, activeIndex: Int): Pair<ContextCard, Int> {
         if (cards.isEmpty()) {
-            return ContextCard("fallback", "✨", "All clear") to 0
+            return ContextCard("fallback", "✨", "All clear", iconType = ContextIconType.SPARKLE) to 0
         }
-        val normalized = max(0, activeIndex) % cards.size
+        val normalized = ((activeIndex % cards.size) + cards.size) % cards.size
         return cards[normalized] to normalized
+    }
+
+    fun resolveIconType(card: ContextCard): ContextIconType = when {
+        card.iconType != ContextIconType.SPARKLE -> card.iconType
+        card.id.startsWith("meeting_") -> ContextIconType.CALENDAR
+        card.id.startsWith("outlook_notif_") -> ContextIconType.NOTIFICATION
+        card.id.startsWith("watch_alert_") -> ContextIconType.WATCH
+        card.id == "watch_low_battery" -> ContextIconType.BATTERY_LOW
+        card.id == "weather_rain" -> ContextIconType.RAIN
+        card.id == "sleep_recap" -> if (card.isUrgent) ContextIconType.ALERT else ContextIconType.SLEEP
+        card.id == "bluetooth_audio" -> ContextIconType.EARBUDS
+        card.id.startsWith("bluetooth_") -> ContextIconType.WATCH
+        card.id == "health_steps" -> ContextIconType.STEPS
+        card.id == "weather_calm" -> ContextIconType.WEATHER
+        else -> ContextIconType.SPARKLE
     }
 }
