@@ -14,8 +14,55 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.time.Duration
+import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
+
+internal object OpenMeteoRainResolver {
+    fun resolveUpcomingRain(
+        currentTimeIso: String?,
+        hourlyTimes: List<String>,
+        hourlyPrecipProbs: List<Int>,
+        currentPrecipPct: Int,
+        wmoCode: Int
+    ): Pair<Int?, Int> {
+        if (currentPrecipPct >= 50 || wmoCode in 51..99) {
+            val effectiveProb = if (wmoCode in 51..99) maxOf(currentPrecipPct, 80) else currentPrecipPct
+            return 0 to effectiveProb
+        }
+
+        val currentDateTime = currentTimeIso?.takeIf { it.isNotBlank() }?.let {
+            runCatching { LocalDateTime.parse(it) }.getOrNull()
+        }
+
+        val count = minOf(hourlyTimes.size, hourlyPrecipProbs.size)
+        if (currentDateTime != null && count > 0) {
+            var checked = 0
+            for (i in 0 until count) {
+                val slotTime = runCatching { LocalDateTime.parse(hourlyTimes[i]) }.getOrNull() ?: continue
+                val minsAhead = Duration.between(currentDateTime, slotTime).toMinutes()
+                if (minsAhead <= 0L) continue
+                checked++
+                val pct = hourlyPrecipProbs[i]
+                if (pct >= 45) {
+                    return minsAhead.toInt() to pct
+                }
+                if (checked >= 3) break
+            }
+            return null to currentPrecipPct
+        }
+
+        val limit = minOf(3, hourlyPrecipProbs.size)
+        for (i in 0 until limit) {
+            val pct = hourlyPrecipProbs[i]
+            if (pct >= 45) {
+                return ((i + 1) * 45) to pct
+            }
+        }
+        return null to currentPrecipPct
+    }
+}
 
 class WeatherRepository(
     private val context: Context,
@@ -147,7 +194,7 @@ class WeatherRepository(
                     "&current=temperature_2m,weather_code,precipitation_probability" +
                     "&hourly=precipitation_probability" +
                     "&daily=temperature_2m_max,temperature_2m_min" +
-                    "&temperature_unit=fahrenheit&forecast_days=1&timezone=auto"
+                    "&temperature_unit=fahrenheit&forecast_days=2&timezone=auto"
             val req = Request.Builder().url(url).get().build()
             val root = client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return null
@@ -158,27 +205,37 @@ class WeatherRepository(
             val tempF = current.optDouble("temperature_2m").roundToInt()
             val wmoCode = current.optInt("weather_code", 0)
             val currentPrecip = current.optInt("precipitation_probability", 0)
+            val currentTimeIso = current.optString("time")
 
             val daily = root.optJSONObject("daily")
             val maxF = daily?.optJSONArray("temperature_2m_max")?.optDouble(0)?.takeIf { !it.isNaN() }?.roundToInt()
             val minF = daily?.optJSONArray("temperature_2m_min")?.optDouble(0)?.takeIf { !it.isNaN() }?.roundToInt()
 
-            var rainStartsInMinutes: Int? = if (currentPrecip >= 50 || wmoCode in 51..99) 0 else null
-            var rainProb = currentPrecip
-            if (rainStartsInMinutes == null) {
-                val hourlyProbs = root.optJSONObject("hourly")?.optJSONArray("precipitation_probability")
-                if (hourlyProbs != null) {
-                    val limit = minOf(3, hourlyProbs.length())
-                    for (i in 0 until limit) {
-                        val pct = hourlyProbs.optInt(i, 0)
-                        if (pct >= 45) {
-                            rainStartsInMinutes = (i + 1) * 45
-                            rainProb = pct
-                            break
-                        }
+            val hourlyObj = root.optJSONObject("hourly")
+            val hourlyTimeArr = hourlyObj?.optJSONArray("time")
+            val hourlyProbArr = hourlyObj?.optJSONArray("precipitation_probability")
+            val hourlyTimes = buildList {
+                if (hourlyTimeArr != null) {
+                    for (i in 0 until hourlyTimeArr.length()) {
+                        add(hourlyTimeArr.optString(i))
                     }
                 }
             }
+            val hourlyProbs = buildList {
+                if (hourlyProbArr != null) {
+                    for (i in 0 until hourlyProbArr.length()) {
+                        add(hourlyProbArr.optInt(i, 0))
+                    }
+                }
+            }
+
+            val (rainStartsInMinutes, rainProb) = OpenMeteoRainResolver.resolveUpcomingRain(
+                currentTimeIso = currentTimeIso,
+                hourlyTimes = hourlyTimes,
+                hourlyPrecipProbs = hourlyProbs,
+                currentPrecipPct = currentPrecip,
+                wmoCode = wmoCode
+            )
 
             val (desc, emoji) = mapWmoCode(wmoCode)
             WeatherSnapshot(

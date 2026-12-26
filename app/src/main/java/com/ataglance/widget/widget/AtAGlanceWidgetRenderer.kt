@@ -100,19 +100,18 @@ object AtAGlanceWidgetRenderer {
             views.setViewVisibility(R.id.widget_card_counter, View.GONE)
         }
 
-        // Tapping the context line cycles through active cards (Meeting -> Rain -> Bluetooth -> Weather)
+        // Tapping the context line or counter cycles through active cards (Meeting -> Rain -> Bluetooth -> Weather)
         val cycleIntent = Intent(context, AtAGlanceWidgetProvider::class.java).apply {
             action = AtAGlanceWidgetProvider.ACTION_CYCLE_CARD
         }
-        views.setOnClickPendingIntent(
-            R.id.widget_context_text,
-            PendingIntent.getBroadcast(
-                context,
-                REQ_CYCLE_CARD,
-                cycleIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
+        val cyclePendingIntent = PendingIntent.getBroadcast(
+            context,
+            REQ_CYCLE_CARD,
+            cycleIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        views.setOnClickPendingIntent(R.id.widget_context_text, cyclePendingIntent)
+        views.setOnClickPendingIntent(R.id.widget_card_counter, cyclePendingIntent)
 
         // Optional 1-tap Join Meeting chip
         if (!activeCard.actionLabel.isNullOrBlank() && !activeCard.actionUrl.isNullOrBlank()) {

@@ -1,5 +1,6 @@
 package com.ataglance.widget.domain
 
+import com.ataglance.widget.data.weather.OpenMeteoRainResolver
 import com.ataglance.widget.model.BluetoothBatteryInfo
 import com.ataglance.widget.model.CalendarEventItem
 import com.ataglance.widget.model.TaskItem
@@ -125,5 +126,44 @@ class WidgetPriorityEngineTest {
         val (cycled, idx) = WidgetPriorityEngine.selectActiveCard(cards, 5)
         assertEquals(1, idx)
         assertEquals(cards[1].id, cycled.id)
+    }
+
+    @Test
+    fun openMeteoRainResolverChecksUpcomingHoursAcrossMidnight() {
+        val hourlyTimes = listOf(
+            "2026-12-25T00:00",
+            "2026-12-25T01:00",
+            "2026-12-25T23:00",
+            "2026-12-26T00:00",
+            "2026-12-26T01:00"
+        )
+        // High rain probability at 00:00 on 12-25 (past) should be ignored when current time is 23:15;
+        // 01:00 on 12-26 (105 minutes ahead) should be picked instead.
+        val hourlyProbs = listOf(90, 85, 10, 20, 65)
+
+        val (mins, prob) = OpenMeteoRainResolver.resolveUpcomingRain(
+            currentTimeIso = "2026-12-25T23:15",
+            hourlyTimes = hourlyTimes,
+            hourlyPrecipProbs = hourlyProbs,
+            currentPrecipPct = 10,
+            wmoCode = 2
+        )
+
+        assertEquals(105, mins)
+        assertEquals(65, prob)
+    }
+
+    @Test
+    fun openMeteoRainResolverPromotesActiveRainWmoCodeEvenWhenPrecipPctLow() {
+        val (mins, prob) = OpenMeteoRainResolver.resolveUpcomingRain(
+            currentTimeIso = "2026-12-25T14:00",
+            hourlyTimes = emptyList(),
+            hourlyPrecipProbs = emptyList(),
+            currentPrecipPct = 15,
+            wmoCode = 61 // Rain
+        )
+
+        assertEquals(0, mins)
+        assertTrue(prob >= 80)
     }
 }

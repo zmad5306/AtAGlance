@@ -2,6 +2,7 @@ package com.ataglance.widget.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -85,6 +86,12 @@ class QuickTaskClearActivity : ComponentActivity() {
                         val launch = packageManager.getLaunchIntentForPackage("com.google.android.apps.tasks")
                         if (launch != null) {
                             startActivity(launch)
+                        } else {
+                            Toast.makeText(
+                                this,
+                                "Google Tasks app is not installed",
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                         finish()
                     },

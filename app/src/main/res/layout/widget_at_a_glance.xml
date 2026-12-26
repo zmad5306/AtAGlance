@@ -27,10 +27,10 @@
             android:ellipsize="end"
             android:fontFamily="sans-serif"
             android:maxLines="1"
-            android:shadowColor="#66000000"
+            android:shadowColor="#99000000"
             android:shadowDx="0"
             android:shadowDy="1"
-            android:shadowRadius="4"
+            android:shadowRadius="5"
             android:text="Thu, Dec 25  ·  ⛅ 68°"
             android:textColor="#FFFFFFFF"
             android:textSize="19sp" />
@@ -48,15 +48,16 @@
                 android:id="@+id/widget_context_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
-                android:shadowColor="#66000000"
+                android:shadowColor="#99000000"
                 android:shadowDx="0"
                 android:shadowDy="1"
-                android:shadowRadius="4"
+                android:shadowRadius="5"
                 android:text="📅 Design Sync in 12m"
-                android:textColor="#F2FFFFFF"
+                android:textColor="#F5FFFFFF"
                 android:textSize="14sp" />
 
             <TextView
@@ -81,10 +82,12 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:fontFamily="sans-serif"
-                android:shadowColor="#55000000"
-                android:shadowRadius="3"
+                android:shadowColor="#88000000"
+                android:shadowDx="0"
+                android:shadowDy="1"
+                android:shadowRadius="4"
                 android:text="1/3"
-                android:textColor="#B3FFFFFF"
+                android:textColor="#D9FFFFFF"
                 android:textSize="11sp"
                 android:visibility="gone" />
         </LinearLayout>
