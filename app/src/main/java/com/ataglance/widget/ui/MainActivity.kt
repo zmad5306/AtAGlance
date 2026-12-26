@@ -1080,16 +1080,6 @@ private fun LiveWidgetPreviewCard(
                     .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (settings.placementMode == PlacementMode.BELOW_PIXEL_DATE) {
-                    Text(
-                        text = today.format(dateFormatter),
-                        color = Color.White.copy(alpha = 0.92f),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Normal,
-                        modifier = Modifier.padding(start = 2.dp)
-                    )
-                }
-
                 // Frameless 4x2 Pixel System UI Widget Preview (directly on wallpaper)
                 Column(
                     modifier = Modifier
@@ -1108,6 +1098,7 @@ private fun LiveWidgetPreviewCard(
                                     .padding(end = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                val dateText = today.format(dateFormatter)
                                 if (weather != null) {
                                     Image(
                                         painter = painterResource(AtAGlanceWidgetRenderer.resolveWeatherDrawable(weather)),
@@ -1125,58 +1116,43 @@ private fun LiveWidgetPreviewCard(
                                     )
                                     Spacer(modifier = Modifier.size(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        val title = if (settings.placementMode == PlacementMode.TOP_ROW) {
-                                            today.format(dateFormatter)
-                                        } else {
-                                            weather.conditionText
-                                        }
-                                        val subtitle = if (settings.placementMode == PlacementMode.TOP_ROW) {
-                                            buildString {
-                                                append(weather.conditionText)
-                                                weather.displayCompactHighLow(settings.useFahrenheit)?.let {
-                                                    append(" · ")
-                                                    append(it)
-                                                }
+                                        val subtitle = buildString {
+                                            append(weather.conditionText)
+                                            weather.displayCompactHighLow(settings.useFahrenheit)?.let {
+                                                append(" · ")
+                                                append(it)
                                             }
-                                        } else {
-                                            weather.displayHighLow(settings.useFahrenheit)?.replace(" / ", " · ")
                                         }
                                         Text(
-                                            text = title,
+                                            text = dateText,
                                             color = colorResource(R.color.widget_text_primary),
-                                            fontSize = 13.sp,
-                                            lineHeight = 16.sp,
+                                            fontSize = 15.sp,
+                                            lineHeight = 18.sp,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        if (!subtitle.isNullOrBlank()) {
-                                            Text(
-                                                text = subtitle,
-                                                color = colorResource(R.color.widget_text_secondary),
-                                                fontSize = 11.sp,
-                                                lineHeight = 14.sp,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
+                                        Text(
+                                            text = subtitle,
+                                            color = colorResource(R.color.widget_text_secondary),
+                                            fontSize = 12.sp,
+                                            lineHeight = 15.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 } else {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = if (settings.placementMode == PlacementMode.TOP_ROW) {
-                                                today.format(dateFormatter)
-                                            } else {
-                                                "AtAGlance"
-                                            },
+                                            text = dateText,
                                             color = colorResource(R.color.widget_text_primary),
-                                            fontSize = 14.sp,
+                                            fontSize = 15.sp,
                                             fontWeight = FontWeight.Medium
                                         )
                                         Text(
                                             text = "Tap to configure",
                                             color = colorResource(R.color.widget_text_secondary),
-                                            fontSize = 11.sp
+                                            fontSize = 12.sp
                                         )
                                     }
                                 }

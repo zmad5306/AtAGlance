@@ -20,7 +20,6 @@ import com.ataglance.widget.domain.WidgetPriorityEngine
 import com.ataglance.widget.model.BluetoothDeviceKind
 import com.ataglance.widget.model.ContextIconType
 import com.ataglance.widget.model.NagStyle
-import com.ataglance.widget.model.PlacementMode
 import com.ataglance.widget.model.WeatherSnapshot
 import com.ataglance.widget.model.WidgetSettings
 import com.ataglance.widget.model.WidgetSnapshot
@@ -92,49 +91,30 @@ object AtAGlanceWidgetRenderer {
         val layoutRes = if (compact) R.layout.widget_at_a_glance_compact else R.layout.widget_at_a_glance
         val views = RemoteViews(context.packageName, layoutRes)
 
-        // 1. Zone 1 — Hero Weather & Date Header
+        // 1. Zone 1 — Hero Weather & Date Header (always includes Day & Date)
         val weather = snapshot.weather
+        val dateText = today.format(dateFormatter)
         if (weather != null) {
             views.setViewVisibility(R.id.widget_primary_icon, View.VISIBLE)
             views.setImageViewResource(R.id.widget_primary_icon, resolveWeatherDrawable(weather))
             views.setViewVisibility(R.id.widget_primary_temp, View.VISIBLE)
             views.setTextViewText(R.id.widget_primary_temp, weather.displayTemp(settings.useFahrenheit))
 
-            val formattedHiLo = weather.displayHighLow(settings.useFahrenheit)?.replace(" / ", " · ")
             val compactHiLo = weather.displayCompactHighLow(settings.useFahrenheit)
-
-            when (settings.placementMode) {
-                PlacementMode.TOP_ROW -> {
-                    views.setTextViewText(R.id.widget_primary_title, today.format(dateFormatter))
-                    val sub = buildString {
-                        append(weather.conditionText)
-                        if (compactHiLo != null) {
-                            append(" · ")
-                            append(compactHiLo)
-                        }
-                    }
-                    views.setViewVisibility(R.id.widget_primary_subtitle, View.VISIBLE)
-                    views.setTextViewText(R.id.widget_primary_subtitle, sub)
-                }
-                PlacementMode.BELOW_PIXEL_DATE -> {
-                    views.setTextViewText(R.id.widget_primary_title, weather.conditionText)
-                    if (formattedHiLo != null) {
-                        views.setViewVisibility(R.id.widget_primary_subtitle, View.VISIBLE)
-                        views.setTextViewText(R.id.widget_primary_subtitle, formattedHiLo)
-                    } else {
-                        views.setViewVisibility(R.id.widget_primary_subtitle, View.GONE)
-                    }
+            views.setTextViewText(R.id.widget_primary_title, dateText)
+            val sub = buildString {
+                append(weather.conditionText)
+                if (compactHiLo != null) {
+                    append(" · ")
+                    append(compactHiLo)
                 }
             }
+            views.setViewVisibility(R.id.widget_primary_subtitle, View.VISIBLE)
+            views.setTextViewText(R.id.widget_primary_subtitle, sub)
         } else {
             views.setViewVisibility(R.id.widget_primary_icon, View.GONE)
             views.setViewVisibility(R.id.widget_primary_temp, View.GONE)
-            val fallbackTitle = if (settings.placementMode == PlacementMode.TOP_ROW) {
-                today.format(dateFormatter)
-            } else {
-                "AtAGlance"
-            }
-            views.setTextViewText(R.id.widget_primary_title, fallbackTitle)
+            views.setTextViewText(R.id.widget_primary_title, dateText)
             views.setViewVisibility(R.id.widget_primary_subtitle, View.VISIBLE)
             views.setTextViewText(R.id.widget_primary_subtitle, "Tap to configure")
         }

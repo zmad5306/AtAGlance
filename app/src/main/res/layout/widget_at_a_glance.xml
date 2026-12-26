@@ -71,9 +71,9 @@
                     android:shadowDx="0"
                     android:shadowDy="1"
                     android:shadowRadius="5"
-                    android:text="Partly Cloudy"
+                    android:text="Sat, Dec 26"
                     android:textColor="@color/widget_text_primary"
-                    android:textSize="14.5sp" />
+                    android:textSize="15sp" />
 
                 <TextView
                     android:id="@+id/widget_primary_subtitle"
@@ -88,7 +88,7 @@
                     android:shadowDx="0"
                     android:shadowDy="1"
                     android:shadowRadius="4"
-                    android:text="H 72° · L 55°"
+                    android:text="Partly Cloudy · 72°/55°"
                     android:textColor="@color/widget_text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>
