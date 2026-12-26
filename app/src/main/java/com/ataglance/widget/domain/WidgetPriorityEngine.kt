@@ -91,7 +91,7 @@ object SleepCardFormatter {
         val hasDip = sleep.hasLowSpO2Dip
 
         val detail = buildString {
-            append("Sleep $duration")
+            append(duration)
             when {
                 hasDip && sleep.minSpO2Pct != null -> {
                     append(" · Low SpO2 ${sleep.minSpO2Pct}%")
@@ -197,7 +197,8 @@ object WidgetPriorityEngine {
             }
         }
 
-        val watchDevice = snapshot.bluetoothDevices.firstOrNull { it.kind == BluetoothDeviceKind.WATCH }
+        val validDevices = snapshot.bluetoothDevices.filter { it.batteryPercent in 0..100 }
+        val watchDevice = validDevices.firstOrNull { it.kind == BluetoothDeviceKind.WATCH }
         if (watchDevice != null && watchDevice.batteryPercent <= settings.watchLowBatteryThreshold) {
             cards += ContextCard(
                 id = "watch_low_battery",
@@ -244,7 +245,6 @@ object WidgetPriorityEngine {
         }
 
         // 6. Connected Watch + Earbuds battery summary
-        val validDevices = snapshot.bluetoothDevices.filter { it.batteryPercent in 0..100 }
         if (validDevices.isNotEmpty()) {
             val audioDevice = validDevices.firstOrNull { it.kind == BluetoothDeviceKind.AUDIO }
             val otherDevice = validDevices.firstOrNull { it.kind == BluetoothDeviceKind.OTHER }
@@ -283,9 +283,10 @@ object WidgetPriorityEngine {
         // 7. Daily Steps / Afternoon ADHD Movement Nudge (from Pixel Watch via Health Connect)
         if (settings.showStepsCard) {
             snapshot.stepProgress?.let { steps ->
+                val effectiveGoal = settings.dailyStepGoal.coerceAtLeast(1)
                 val formattedSteps = intFormatter.format(steps.stepsToday)
-                val formattedGoal = intFormatter.format(steps.goalSteps.coerceAtLeast(1))
-                val isLowAfternoon = localNow.hour >= 14 && steps.stepsToday < (steps.goalSteps * 0.5)
+                val formattedGoal = intFormatter.format(effectiveGoal)
+                val isLowAfternoon = localNow.hour >= 14 && steps.stepsToday < (effectiveGoal * 0.5)
                 val stepText = if (isLowAfternoon) {
                     "$formattedSteps steps · Quick walk?"
                 } else {

@@ -53,7 +53,7 @@ class WidgetRefreshWorker(
             }
 
             current.copy(
-                weather = weather ?: current.weather,
+                weather = weather ?: current.weather?.takeUnless { it.sourceLabel == "Demo" },
                 nextEvent = nextEvent,
                 bluetoothDevices = bluetoothDevices,
                 sleepSummary = sleepSummary ?: current.sleepSummary,

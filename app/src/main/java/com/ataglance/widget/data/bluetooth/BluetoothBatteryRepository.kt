@@ -120,6 +120,7 @@ class BluetoothStateReceiver : BroadcastReceiver() {
             try {
                 val store = WidgetStateStore(context)
                 val settings = store.getSettings()
+                if (settings.demoModeEnabled) return@launch
                 val repo = BluetoothBatteryRepository(context)
                 val hasPerm = ContextCompat.checkSelfPermission(
                     context,
