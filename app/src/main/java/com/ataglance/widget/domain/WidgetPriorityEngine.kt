@@ -223,14 +223,19 @@ object WidgetPriorityEngine {
             }
         }
 
+        val validDevices = snapshot.bluetoothDevices.filter { it.batteryPercent in 0..100 }
+        val watchDevice = validDevices.firstOrNull { it.kind == BluetoothDeviceKind.WATCH }
+
         // 3. Urgent Pixel Watch alerts ("Put it back on", "Left Watch behind?", or Low Watch Battery)
         snapshot.watchAlert?.let { alert ->
+            val suppressedBecauseConnected =
+                alert.type == WatchAlertType.DISCONNECTED_LEFT_BEHIND && watchDevice != null
             val ageMins = (nowEpochMs - alert.postedAtEpochMs) / 60_000L
             val maxAge = when (alert.type) {
                 WatchAlertType.CHARGED_PUT_BACK_ON -> 60L
                 WatchAlertType.DISCONNECTED_LEFT_BEHIND -> 20L
             }
-            if (ageMins in 0..maxAge) {
+            if (!suppressedBecauseConnected && ageMins in 0..maxAge) {
                 cards += ContextCard(
                     id = "watch_alert_${alert.type.name}",
                     badgeEmoji = "⌚",
@@ -240,8 +245,6 @@ object WidgetPriorityEngine {
             }
         }
 
-        val validDevices = snapshot.bluetoothDevices.filter { it.batteryPercent in 0..100 }
-        val watchDevice = validDevices.firstOrNull { it.kind == BluetoothDeviceKind.WATCH }
         if (watchDevice != null && watchDevice.batteryPercent <= settings.watchLowBatteryThreshold) {
             cards += ContextCard(
                 id = "watch_low_battery",

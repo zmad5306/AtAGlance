@@ -439,4 +439,36 @@ class WidgetPriorityEngineTest {
         assertFalse(billboard.any { it.id == "bluetooth_watch" })
         assertFalse(billboard.any { it.id == "health_steps" })
     }
+
+    @Test
+    fun leftWatchBehindAlertIsSuppressedWhenWatchIsConnected() {
+        val now = Instant.parse("2026-12-26T13:00:00Z").toEpochMilli()
+        val disconnectAlert = WatchStatusAlert(
+            type = WatchAlertType.DISCONNECTED_LEFT_BEHIND,
+            deviceName = "Pixel Watch 5",
+            message = "Left Pixel Watch 5 behind?",
+            postedAtEpochMs = now - 60_000L
+        )
+
+        val connectedCards = WidgetPriorityEngine.buildCards(
+            snapshot = WidgetSnapshot(
+                watchAlert = disconnectAlert,
+                bluetoothDevices = listOf(
+                    BluetoothBatteryInfo("Pixel Watch 5", 82, BluetoothDeviceKind.WATCH)
+                )
+            ),
+            settings = WidgetSettings(),
+            nowEpochMs = now,
+            zoneId = ZoneOffset.UTC
+        )
+        assertFalse(connectedCards.any { it.id == "watch_alert_DISCONNECTED_LEFT_BEHIND" })
+
+        val disconnectedCards = WidgetPriorityEngine.buildCards(
+            snapshot = WidgetSnapshot(watchAlert = disconnectAlert),
+            settings = WidgetSettings(),
+            nowEpochMs = now,
+            zoneId = ZoneOffset.UTC
+        )
+        assertTrue(disconnectedCards.any { it.id == "watch_alert_DISCONNECTED_LEFT_BEHIND" })
+    }
 }

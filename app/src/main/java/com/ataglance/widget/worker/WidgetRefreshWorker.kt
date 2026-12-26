@@ -39,7 +39,10 @@ class WidgetRefreshWorker(
         val weather = WeatherRepository(applicationContext).fetchWeather(settings)
         val nextEvent = OutlookCalendarRepository(applicationContext).fetchNextEvent(settings, now)
         val remoteTasks = GoogleTasksRepository(applicationContext).fetchRemoteTasks(settings)
-        val bluetoothDevices = BluetoothBatteryRepository(applicationContext).readConnectedDevices()
+        val bluetoothRepo = BluetoothBatteryRepository(applicationContext)
+        val bluetoothDevices = bluetoothRepo.readConnectedDevices()
+        val watchConnectedNow = bluetoothRepo.isAnyWatchConnected() ||
+            bluetoothDevices.any { it.kind == com.ataglance.widget.model.BluetoothDeviceKind.WATCH }
         val healthRepo = HealthConnectRepository(applicationContext)
         val sleepSummary = healthRepo.fetchLatestSleepSummary()
         val stepProgress = healthRepo.fetchTodaySteps(settings)
@@ -60,6 +63,14 @@ class WidgetRefreshWorker(
             val freshAirPods = current.airPodsStatus?.takeIf {
                 (now - it.updatedAtEpochMs) in 0..(6 * 3_600_000L)
             }
+            val cleanedWatchAlert = if (
+                watchConnectedNow &&
+                current.watchAlert?.type == com.ataglance.widget.model.WatchAlertType.DISCONNECTED_LEFT_BEHIND
+            ) {
+                null
+            } else {
+                current.watchAlert
+            }
 
             current.copy(
                 weather = weather ?: current.weather?.takeUnless { it.sourceLabel == "Demo" },
@@ -67,6 +78,7 @@ class WidgetRefreshWorker(
                 bluetoothDevices = bluetoothDevices,
                 airPodsStatus = freshAirPods,
                 activeMedia = freshMedia,
+                watchAlert = cleanedWatchAlert,
                 sleepSummary = sleepSummary ?: current.sleepSummary,
                 stepProgress = stepProgress ?: current.stepProgress,
                 tasks = mergedTasks,
