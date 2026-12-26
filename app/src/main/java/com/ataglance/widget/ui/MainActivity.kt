@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -99,6 +100,7 @@ import com.ataglance.widget.domain.StepFormatter
 import com.ataglance.widget.domain.TaskSummaryCalculator
 import com.ataglance.widget.domain.WidgetPriorityEngine
 import com.ataglance.widget.model.BluetoothDeviceKind
+import com.ataglance.widget.model.ContextIconType
 import com.ataglance.widget.model.NagStyle
 import com.ataglance.widget.model.PlacementMode
 import com.ataglance.widget.model.SleepQualitySummary
@@ -111,7 +113,9 @@ import com.ataglance.widget.util.GeminiLiveAutoTapService
 import com.ataglance.widget.util.GeminiLiveLauncher
 import com.ataglance.widget.widget.AtAGlanceWidgetProvider
 import com.ataglance.widget.widget.AtAGlanceWidgetRenderer
+import com.ataglance.widget.widget.LiveBillboardNotificationManager
 import com.ataglance.widget.worker.WidgetRefreshScheduler
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
@@ -372,6 +376,78 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                             }
                         }
                     }
+                )
+            }
+
+            // 3.5 Always-On Display & Lock Screen Live Updates
+            SectionCard(title = "Always-On Display & Lock Screen") {
+                val hasNotifPerm = remember(permissionTick) {
+                    LiveBillboardNotificationManager.hasNotificationPermission(context)
+                }
+                val hasPromoted = remember(permissionTick) {
+                    LiveBillboardNotificationManager.canPostPromotedNotifications(context)
+                }
+
+                SettingToggleRow(
+                    title = "Live Billboard on AOD & Lock Screen",
+                    subtitle = "Publishes a silent Android Live Update card for right-now context (meetings, YouTube Music, AirPods, rain, overdue tasks) to your Pixel Always-On Display, Lock Screen, and Status Bar.",
+                    checked = settings.liveUpdatesEnabled,
+                    onCheckedChange = { enabled ->
+                        if (enabled && !hasNotifPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                        }
+                        mutateSettings { it.copy(liveUpdatesEnabled = enabled) }
+                    }
+                )
+
+                if (settings.liveUpdatesEnabled) {
+                    if (!hasNotifPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        OutlinedButton(
+                            onClick = {
+                                permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("Allow Notifications for Live Billboard")
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (hasPromoted) {
+                                    "Pixel Live Updates enabled ✓"
+                                } else {
+                                    "Enable Pixel Live Updates for AOD promotion"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (hasPromoted) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            )
+                            TextButton(
+                                onClick = {
+                                    context.startActivity(
+                                        LiveBillboardNotificationManager.buildLiveUpdatesSettingsIntent(context)
+                                    )
+                                }
+                            ) {
+                                Text("Configure")
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Tip: AtAGlance is also enabled for Lock Screen widgets (keyguard) and auto-rotates active context every 5 seconds on your home screen.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -1034,9 +1110,20 @@ private fun LiveWidgetPreviewCard(
     val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, MMM d") }
     val nowMs = remember(snapshot) { System.currentTimeMillis() }
     val cards = remember(snapshot, settings) {
-        WidgetPriorityEngine.buildCards(snapshot, settings, nowMs)
+        WidgetPriorityEngine.buildRightNowBillboardCards(snapshot, settings, nowMs)
     }
-    val (activeCard, activeIdx) = WidgetPriorityEngine.selectActiveCard(cards, snapshot.activeCardIndex)
+    var previewIndex by remember(cards.size) { mutableIntStateOf(0) }
+    LaunchedEffect(cards.size) {
+        if (cards.size > 1) {
+            while (true) {
+                delay(5000L)
+                previewIndex = (previewIndex + 1) % cards.size
+            }
+        } else {
+            previewIndex = 0
+        }
+    }
+    val (activeCard, activeIdx) = WidgetPriorityEngine.selectActiveCard(cards, previewIndex)
     val counts = remember(snapshot) { TaskSummaryCalculator.compute(snapshot.tasks, today) }
     val showAnchor = DailyAnchorLogic.shouldShow(settings, today, LocalTime.now())
     val validWatch = remember(snapshot) {
@@ -1229,11 +1316,13 @@ private fun LiveWidgetPreviewCard(
                         } else {
                             colorResource(R.color.widget_text_secondary)
                         }
+                        val activeIconType = WidgetPriorityEngine.resolveIconType(activeCard)
                         val contextIconRes = AtAGlanceWidgetRenderer.resolveContextDrawable(
-                            iconType = WidgetPriorityEngine.resolveIconType(activeCard),
+                            iconType = activeIconType,
                             weather = weather
                         )
-                        val splitParts = if (activeCard.text.length > 22) {
+                        val shouldForceSplit = activeIconType == ContextIconType.MUSIC || activeCard.id == "airpods_librepods"
+                        val splitParts = if (shouldForceSplit || activeCard.text.length > 22) {
                             activeCard.text.split(" · ", limit = 2)
                         } else {
                             listOf(activeCard.text)
@@ -1257,30 +1346,36 @@ private fun LiveWidgetPreviewCard(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(32.dp)
+                                        .size(28.dp)
                                         .clip(CircleShape)
                                         .background(badgeBg)
-                                        .clickable { onStepCard(1, cards.size) },
+                                        .clickable {
+                                            if (cards.size > 1) previewIndex = (previewIndex + 1) % cards.size
+                                            onStepCard(1, cards.size)
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Image(
                                         painter = painterResource(contextIconRes),
                                         contentDescription = null,
-                                        modifier = Modifier.size(17.dp)
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
                                 Spacer(modifier = Modifier.size(10.dp))
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clickable { onStepCard(1, cards.size) },
+                                        .clickable {
+                                            if (cards.size > 1) previewIndex = (previewIndex + 1) % cards.size
+                                            onStepCard(1, cards.size)
+                                        },
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
                                         text = if (splitParts.size == 2) splitParts[0] else activeCard.text,
                                         color = contextTextColor,
-                                        fontSize = 14.sp,
-                                        lineHeight = 17.sp,
+                                        fontSize = 15.sp,
+                                        lineHeight = 18.sp,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -1289,15 +1384,15 @@ private fun LiveWidgetPreviewCard(
                                         Text(
                                             text = splitParts[1],
                                             color = contextSubColor,
-                                            fontSize = 11.5.sp,
-                                            lineHeight = 14.sp,
+                                            fontSize = 12.sp,
+                                            lineHeight = 15.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
                                 if (activeCard.actionLabel != null) {
-                                    Spacer(modifier = Modifier.size(6.dp))
+                                    Spacer(modifier = Modifier.size(8.dp))
                                     Surface(
                                         shape = RoundedCornerShape(999.dp),
                                         color = colorResource(R.color.widget_join_bg)
@@ -1305,53 +1400,25 @@ private fun LiveWidgetPreviewCard(
                                         Text(
                                             text = activeCard.actionLabel,
                                             color = colorResource(R.color.widget_join_text),
-                                            fontSize = 11.5.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Medium,
-                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                                         )
                                     }
                                 }
                                 if (cards.size > 1) {
-                                    Spacer(modifier = Modifier.size(6.dp))
+                                    Spacer(modifier = Modifier.size(8.dp))
                                     Surface(
                                         shape = RoundedCornerShape(999.dp),
                                         color = colorResource(R.color.widget_pager_bg)
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.height(36.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(width = 34.dp, height = 36.dp)
-                                                    .clickable { onStepCard(-1, cards.size) },
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Image(
-                                                    painter = painterResource(R.drawable.ic_chevron_left),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                            }
-                                            Text(
-                                                text = "${activeIdx + 1}/${cards.size}",
-                                                color = colorResource(R.color.widget_text_secondary),
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(width = 34.dp, height = 36.dp)
-                                                    .clickable { onStepCard(1, cards.size) },
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Image(
-                                                    painter = painterResource(R.drawable.ic_chevron_right),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                            }
-                                        }
+                                        Text(
+                                            text = "${activeIdx + 1}/${cards.size}",
+                                            color = colorResource(R.color.widget_text_secondary),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
                                     }
                                 }
                             }

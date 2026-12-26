@@ -429,6 +429,32 @@ object WidgetPriorityEngine {
         return cards[normalized] to normalized
     }
 
+    /**
+     * Filters [buildCards] down to items genuinely "in context right now" for the
+     * auto-rotating billboard carousel — dropping redundant static filler (like calm weather
+     * already shown in the hero header, or static watch/steps already shown in the stat strip)
+     * unless nothing else is active.
+     */
+    fun buildRightNowBillboardCards(
+        snapshot: WidgetSnapshot,
+        settings: WidgetSettings,
+        nowEpochMs: Long,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): List<ContextCard> {
+        val allCards = buildCards(snapshot, settings, nowEpochMs, zoneId)
+        val rightNow = allCards.filter { card ->
+            when {
+                card.id == "weather_calm" -> false
+                card.id == "bluetooth_watch" -> false
+                card.id == "bluetooth_watch_and_audio" -> false
+                card.id == "health_steps" -> card.text.contains("Quick walk?", ignoreCase = true)
+                card.id == "empty_default" -> false
+                else -> true
+            }
+        }
+        return if (rightNow.isNotEmpty()) rightNow else allCards.take(1)
+    }
+
     fun resolveIconType(card: ContextCard): ContextIconType = when {
         card.iconType != ContextIconType.SPARKLE -> card.iconType
         card.id.startsWith("meeting_") -> ContextIconType.CALENDAR

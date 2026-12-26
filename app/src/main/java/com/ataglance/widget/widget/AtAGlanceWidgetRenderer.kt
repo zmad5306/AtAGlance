@@ -18,6 +18,7 @@ import com.ataglance.widget.domain.StepFormatter
 import com.ataglance.widget.domain.TaskSummaryCalculator
 import com.ataglance.widget.domain.WidgetPriorityEngine
 import com.ataglance.widget.model.BluetoothDeviceKind
+import com.ataglance.widget.model.ContextCard
 import com.ataglance.widget.model.ContextIconType
 import com.ataglance.widget.model.NagStyle
 import com.ataglance.widget.model.WeatherSnapshot
@@ -37,11 +38,6 @@ object AtAGlanceWidgetRenderer {
     private val dateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, MMM d")
 
     suspend fun updateAllWidgets(context: Context) {
-        val manager = AppWidgetManager.getInstance(context)
-        val component = ComponentName(context, AtAGlanceWidgetProvider::class.java)
-        val ids = manager.getAppWidgetIds(component)
-        if (ids.isEmpty()) return
-
         val store = WidgetStateStore(context)
         store.ensureSeededDemoTasksIfEmpty()
         val settings = store.getSettings()
@@ -50,6 +46,14 @@ object AtAGlanceWidgetRenderer {
         val nowMs = System.currentTimeMillis()
         val today = LocalDate.now()
         val nowTime = LocalTime.now()
+
+        // Always keep Pixel AOD / Lock Screen Live Update synced even if no home widgets exist
+        LiveBillboardNotificationManager.sync(context, settings, snapshot, nowMs, today)
+
+        val manager = AppWidgetManager.getInstance(context)
+        val component = ComponentName(context, AtAGlanceWidgetProvider::class.java)
+        val ids = manager.getAppWidgetIds(component)
+        if (ids.isEmpty()) return
 
         val compactViews = buildRemoteViews(
             context = context,
@@ -121,7 +125,7 @@ object AtAGlanceWidgetRenderer {
             views.setTextViewText(R.id.widget_primary_subtitle, "Tap to configure")
         }
 
-        // Companion settings fallback (used only for empty/unconfigured card; normal access is via long-press -> Reconfigure)
+        // Companion settings fallback (normal settings access is via long-press -> Reconfigure)
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -181,131 +185,107 @@ object AtAGlanceWidgetRenderer {
 
         views.setOnClickPendingIntent(R.id.widget_header_tap, weatherPendingIntent)
 
-        // 2. Zone 2 — Priority Context Card + Prev/Next Pager
-        val cards = WidgetPriorityEngine.buildCards(snapshot, settings, nowEpochMs)
-        val (activeCard, activeIdx) = WidgetPriorityEngine.selectActiveCard(cards, snapshot.activeCardIndex)
+        // 2. Zone 2 — Auto-Rotating "Right Now" Billboard Carousel (full 4x2) or Single Row (compact 4x1)
+        val billboardCards = WidgetPriorityEngine.buildRightNowBillboardCards(snapshot, settings, nowEpochMs)
 
-        views.setInt(
-            R.id.widget_context_row,
-            "setBackgroundResource",
-            if (activeCard.isUrgent) R.drawable.bg_context_card_urgent else R.drawable.bg_context_card
-        )
-        val contextHorizPadPx = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            if (activeCard.isUrgent) 10f else 2f,
-            context.resources.displayMetrics
-        ).toInt()
-        val contextVertPadPx = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            if (activeCard.isUrgent) 6f else 4f,
-            context.resources.displayMetrics
-        ).toInt()
-        views.setViewPadding(
-            R.id.widget_context_row,
-            contextHorizPadPx,
-            contextVertPadPx,
-            contextHorizPadPx,
-            contextVertPadPx
-        )
-        views.setInt(
-            R.id.widget_context_icon_badge,
-            "setBackgroundResource",
-            if (activeCard.isUrgent) R.drawable.bg_context_icon_badge_urgent else R.drawable.bg_context_icon_badge
-        )
-        views.setColor(
-            R.id.widget_context_text,
-            "setTextColor",
-            if (activeCard.isUrgent) R.color.widget_text_urgent else R.color.widget_text_primary
-        )
-
-        val activeIconType = WidgetPriorityEngine.resolveIconType(activeCard)
-        val contextIconRes = resolveContextDrawable(
-            iconType = activeIconType,
-            weather = weather
-        )
-        views.setImageViewResource(R.id.widget_context_icon, contextIconRes)
-
-        val shouldForceSplit = activeIconType == ContextIconType.MUSIC || activeCard.id == "airpods_librepods"
-        val splitParts = if (!compact && (shouldForceSplit || activeCard.text.length > 22)) {
-            activeCard.text.split(" · ", limit = 2)
-        } else {
-            listOf(activeCard.text)
-        }
-        if (splitParts.size == 2 && splitParts[0].isNotBlank() && splitParts[1].isNotBlank()) {
-            views.setTextViewText(R.id.widget_context_text, splitParts[0])
-            views.setViewVisibility(R.id.widget_context_subtext, View.VISIBLE)
-            views.setTextViewText(R.id.widget_context_subtext, splitParts[1])
-            views.setColor(
-                R.id.widget_context_subtext,
-                "setTextColor",
-                if (activeCard.isUrgent) R.color.widget_text_urgent else R.color.widget_text_secondary
+        if (compact) {
+            val (activeCard, activeIdx) = WidgetPriorityEngine.selectActiveCard(
+                billboardCards,
+                snapshot.activeCardIndex
             )
-        } else {
-            views.setTextViewText(R.id.widget_context_text, activeCard.text)
-            views.setViewVisibility(R.id.widget_context_subtext, View.GONE)
-        }
-
-        // Tapping the context card opens the native app matching the card's topic
-        val contextTapIntent = when (activeIconType) {
-            ContextIconType.CALENDAR, ContextIconType.NOTIFICATION -> calendarPendingIntent
-            ContextIconType.RAIN, ContextIconType.WEATHER -> weatherPendingIntent
-            ContextIconType.SLEEP, ContextIconType.ALERT, ContextIconType.STEPS -> healthPendingIntent
-            ContextIconType.WATCH, ContextIconType.BATTERY_LOW -> watchPendingIntent
-            ContextIconType.EARBUDS -> audioPendingIntent
-            ContextIconType.MUSIC -> youtubeMusicPendingIntent
-            ContextIconType.SPARKLE -> openAppPendingIntent
-        }
-        views.setOnClickPendingIntent(R.id.widget_context_text_group, contextTapIntent)
-        views.setOnClickPendingIntent(R.id.widget_context_icon_badge, contextTapIntent)
-
-        val nextIntent = Intent(context, AtAGlanceWidgetProvider::class.java).apply {
-            action = AtAGlanceWidgetProvider.ACTION_NEXT_CARD
-        }
-        val nextPendingIntent = PendingIntent.getBroadcast(
-            context,
-            REQ_NEXT_CARD,
-            nextIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        if (cards.size > 1) {
-            views.setViewVisibility(R.id.widget_pager_container, View.VISIBLE)
-            views.setTextViewText(R.id.widget_card_counter, "${activeIdx + 1}/${cards.size}")
-
-            val prevIntent = Intent(context, AtAGlanceWidgetProvider::class.java).apply {
-                action = AtAGlanceWidgetProvider.ACTION_PREV_CARD
-            }
-            val prevPendingIntent = PendingIntent.getBroadcast(
-                context,
-                REQ_PREV_CARD,
-                prevIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            bindStaticContextCard(
+                context = context,
+                views = views,
+                card = activeCard,
+                weather = weather,
+                compact = true,
+                rowId = R.id.widget_context_row,
+                weatherPendingIntent = weatherPendingIntent,
+                healthPendingIntent = healthPendingIntent,
+                watchPendingIntent = watchPendingIntent,
+                audioPendingIntent = audioPendingIntent,
+                youtubeMusicPendingIntent = youtubeMusicPendingIntent,
+                calendarPendingIntent = calendarPendingIntent,
+                openAppPendingIntent = openAppPendingIntent
             )
-            views.setOnClickPendingIntent(R.id.widget_prev_card_btn, prevPendingIntent)
-            views.setOnClickPendingIntent(R.id.widget_next_card_btn, nextPendingIntent)
-            views.setOnClickPendingIntent(R.id.widget_card_counter, nextPendingIntent)
-        } else {
-            views.setViewVisibility(R.id.widget_pager_container, View.GONE)
-        }
-
-        // Optional 1-tap Join Meeting CTA Pill
-        if (!activeCard.actionLabel.isNullOrBlank() && !activeCard.actionUrl.isNullOrBlank()) {
-            views.setViewVisibility(R.id.widget_join_chip, View.VISIBLE)
-            views.setTextViewText(R.id.widget_join_chip, activeCard.actionLabel)
-            val joinIntent = Intent(Intent.ACTION_VIEW, Uri.parse(activeCard.actionUrl)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            views.setOnClickPendingIntent(
-                R.id.widget_join_chip,
-                PendingIntent.getActivity(
+            if (billboardCards.size > 1) {
+                views.setViewVisibility(R.id.widget_pager_container, View.VISIBLE)
+                views.setTextViewText(R.id.widget_card_counter, "${activeIdx + 1}/${billboardCards.size}")
+                val prevIntent = PendingIntent.getBroadcast(
                     context,
-                    REQ_JOIN_MEETING,
-                    joinIntent,
+                    REQ_PREV_CARD,
+                    Intent(context, AtAGlanceWidgetProvider::class.java).apply {
+                        action = AtAGlanceWidgetProvider.ACTION_PREV_CARD
+                    },
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
+                val nextIntent = PendingIntent.getBroadcast(
+                    context,
+                    REQ_NEXT_CARD,
+                    Intent(context, AtAGlanceWidgetProvider::class.java).apply {
+                        action = AtAGlanceWidgetProvider.ACTION_NEXT_CARD
+                    },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                views.setOnClickPendingIntent(R.id.widget_prev_card_btn, prevIntent)
+                views.setOnClickPendingIntent(R.id.widget_next_card_btn, nextIntent)
+                views.setOnClickPendingIntent(R.id.widget_card_counter, nextIntent)
+            } else {
+                views.setViewVisibility(R.id.widget_pager_container, View.GONE)
+            }
+        } else if (billboardCards.size <= 1) {
+            // Single right-now item: render directly in the static slot with zero flipper overhead
+            views.setViewVisibility(R.id.widget_context_flipper, View.GONE)
+            views.setViewVisibility(R.id.widget_context_fallback, View.VISIBLE)
+            val singleCard = billboardCards.firstOrNull()
+                ?: ContextCard("fallback", "✨", "All clear", iconType = ContextIconType.SPARKLE)
+            bindStaticContextCard(
+                context = context,
+                views = views,
+                card = singleCard,
+                weather = weather,
+                compact = false,
+                rowId = R.id.widget_context_fallback,
+                weatherPendingIntent = weatherPendingIntent,
+                healthPendingIntent = healthPendingIntent,
+                watchPendingIntent = watchPendingIntent,
+                audioPendingIntent = audioPendingIntent,
+                youtubeMusicPendingIntent = youtubeMusicPendingIntent,
+                calendarPendingIntent = calendarPendingIntent,
+                openAppPendingIntent = openAppPendingIntent
             )
         } else {
-            views.setViewVisibility(R.id.widget_join_chip, View.GONE)
+            // Multiple right-now items: auto-rotating 5-second carousel via AdapterViewFlipper + RemoteCollectionItems
+            views.setViewVisibility(R.id.widget_context_fallback, View.GONE)
+            views.setViewVisibility(R.id.widget_context_flipper, View.VISIBLE)
+
+            val routerTemplateIntent = Intent(context, WidgetTapRouterActivity::class.java)
+            val templatePendingIntent = PendingIntent.getActivity(
+                context,
+                REQ_CAROUSEL_TEMPLATE,
+                routerTemplateIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            )
+            views.setPendingIntentTemplate(R.id.widget_context_flipper, templatePendingIntent)
+
+            val collectionBuilder = RemoteViews.RemoteCollectionItems.Builder()
+                .setHasStableIds(true)
+                .setViewTypeCount(1)
+
+            billboardCards.forEachIndexed { index, card ->
+                val slide = buildCarouselSlide(
+                    context = context,
+                    card = card,
+                    index = index,
+                    total = billboardCards.size,
+                    weather = weather,
+                    preferOutlook = settings.outlookOnlyCalendarFilter,
+                    preferLibrePods = preferLibrePods
+                )
+                collectionBuilder.addItem(index.toLong(), slide)
+            }
+
+            views.setRemoteAdapter(R.id.widget_context_flipper, collectionBuilder.build())
         }
 
         // Quick Action Circular Buttons (present in both compact & full layouts)
@@ -563,6 +543,201 @@ object AtAGlanceWidgetRenderer {
         return views
     }
 
+    private fun buildCarouselSlide(
+        context: Context,
+        card: ContextCard,
+        index: Int,
+        total: Int,
+        weather: WeatherSnapshot?,
+        preferOutlook: Boolean,
+        preferLibrePods: Boolean
+    ): RemoteViews {
+        val slide = RemoteViews(context.packageName, R.layout.widget_context_slide)
+        val iconType = WidgetPriorityEngine.resolveIconType(card)
+
+        slide.setInt(
+            R.id.slide_root,
+            "setBackgroundResource",
+            R.drawable.bg_context_card
+        )
+        val horizPadPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            2f,
+            context.resources.displayMetrics
+        ).toInt()
+        val vertPadPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            4f,
+            context.resources.displayMetrics
+        ).toInt()
+        slide.setViewPadding(R.id.slide_root, horizPadPx, vertPadPx, horizPadPx, vertPadPx)
+
+        slide.setInt(
+            R.id.slide_icon_badge,
+            "setBackgroundResource",
+            if (card.isUrgent) R.drawable.bg_context_icon_badge_urgent else R.drawable.bg_context_icon_badge
+        )
+        slide.setImageViewResource(R.id.slide_icon, resolveContextDrawable(iconType, weather))
+        slide.setColor(
+            R.id.slide_text,
+            "setTextColor",
+            if (card.isUrgent) R.color.widget_text_urgent else R.color.widget_text_primary
+        )
+
+        val shouldForceSplit = iconType == ContextIconType.MUSIC || card.id == "airpods_librepods"
+        val splitParts = if (shouldForceSplit || card.text.length > 22) {
+            card.text.split(" · ", limit = 2)
+        } else {
+            listOf(card.text)
+        }
+        if (splitParts.size == 2 && splitParts[0].isNotBlank() && splitParts[1].isNotBlank()) {
+            slide.setTextViewText(R.id.slide_text, splitParts[0])
+            slide.setViewVisibility(R.id.slide_subtext, View.VISIBLE)
+            slide.setTextViewText(R.id.slide_subtext, splitParts[1])
+            slide.setColor(
+                R.id.slide_subtext,
+                "setTextColor",
+                if (card.isUrgent) R.color.widget_text_urgent else R.color.widget_text_secondary
+            )
+        } else {
+            slide.setTextViewText(R.id.slide_text, card.text)
+            slide.setViewVisibility(R.id.slide_subtext, View.GONE)
+        }
+
+        // Per-slide fillInIntent routes taps through WidgetTapRouterActivity to the matching native app
+        val target = when (iconType) {
+            ContextIconType.CALENDAR, ContextIconType.NOTIFICATION -> WidgetTapRouterActivity.TARGET_CALENDAR
+            ContextIconType.RAIN, ContextIconType.WEATHER -> WidgetTapRouterActivity.TARGET_WEATHER
+            ContextIconType.SLEEP, ContextIconType.ALERT, ContextIconType.STEPS -> WidgetTapRouterActivity.TARGET_HEALTH
+            ContextIconType.WATCH, ContextIconType.BATTERY_LOW -> WidgetTapRouterActivity.TARGET_WATCH
+            ContextIconType.EARBUDS -> WidgetTapRouterActivity.TARGET_AUDIO
+            ContextIconType.MUSIC -> WidgetTapRouterActivity.TARGET_YT_MUSIC
+            ContextIconType.SPARKLE -> WidgetTapRouterActivity.TARGET_APP
+        }
+        val mainFillIn = Intent().apply {
+            putExtra(WidgetTapRouterActivity.EXTRA_TARGET, target)
+            putExtra(WidgetTapRouterActivity.EXTRA_PREFER_OUTLOOK, preferOutlook)
+            putExtra(WidgetTapRouterActivity.EXTRA_PREFER_LIBREPODS, preferLibrePods)
+        }
+        slide.setOnClickFillInIntent(R.id.slide_root, mainFillIn)
+        slide.setOnClickFillInIntent(R.id.slide_text_group, mainFillIn)
+        slide.setOnClickFillInIntent(R.id.slide_icon_badge, mainFillIn)
+
+        if (!card.actionLabel.isNullOrBlank() && !card.actionUrl.isNullOrBlank()) {
+            slide.setViewVisibility(R.id.slide_join_chip, View.VISIBLE)
+            slide.setTextViewText(R.id.slide_join_chip, card.actionLabel)
+            val joinFillIn = Intent().apply {
+                putExtra(WidgetTapRouterActivity.EXTRA_TARGET, WidgetTapRouterActivity.TARGET_JOIN_URL)
+                putExtra(WidgetTapRouterActivity.EXTRA_JOIN_URL, card.actionUrl)
+            }
+            slide.setOnClickFillInIntent(R.id.slide_join_chip, joinFillIn)
+        } else {
+            slide.setViewVisibility(R.id.slide_join_chip, View.GONE)
+        }
+
+        if (total > 1) {
+            slide.setViewVisibility(R.id.slide_counter_pill, View.VISIBLE)
+            slide.setTextViewText(R.id.slide_counter_pill, "${index + 1}/$total")
+        } else {
+            slide.setViewVisibility(R.id.slide_counter_pill, View.GONE)
+        }
+
+        return slide
+    }
+
+    private fun bindStaticContextCard(
+        context: Context,
+        views: RemoteViews,
+        card: ContextCard,
+        weather: WeatherSnapshot?,
+        compact: Boolean,
+        rowId: Int,
+        weatherPendingIntent: PendingIntent,
+        healthPendingIntent: PendingIntent,
+        watchPendingIntent: PendingIntent,
+        audioPendingIntent: PendingIntent,
+        youtubeMusicPendingIntent: PendingIntent,
+        calendarPendingIntent: PendingIntent,
+        openAppPendingIntent: PendingIntent
+    ) {
+        val iconType = WidgetPriorityEngine.resolveIconType(card)
+        views.setInt(rowId, "setBackgroundResource", R.drawable.bg_context_card)
+        val contextHorizPadPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            2f,
+            context.resources.displayMetrics
+        ).toInt()
+        val contextVertPadPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            4f,
+            context.resources.displayMetrics
+        ).toInt()
+        views.setViewPadding(rowId, contextHorizPadPx, contextVertPadPx, contextHorizPadPx, contextVertPadPx)
+
+        views.setInt(
+            R.id.widget_context_icon_badge,
+            "setBackgroundResource",
+            if (card.isUrgent) R.drawable.bg_context_icon_badge_urgent else R.drawable.bg_context_icon_badge
+        )
+        views.setColor(
+            R.id.widget_context_text,
+            "setTextColor",
+            if (card.isUrgent) R.color.widget_text_urgent else R.color.widget_text_primary
+        )
+        views.setImageViewResource(R.id.widget_context_icon, resolveContextDrawable(iconType, weather))
+
+        val shouldForceSplit = iconType == ContextIconType.MUSIC || card.id == "airpods_librepods"
+        val splitParts = if (!compact && (shouldForceSplit || card.text.length > 22)) {
+            card.text.split(" · ", limit = 2)
+        } else {
+            listOf(card.text)
+        }
+        if (splitParts.size == 2 && splitParts[0].isNotBlank() && splitParts[1].isNotBlank()) {
+            views.setTextViewText(R.id.widget_context_text, splitParts[0])
+            views.setViewVisibility(R.id.widget_context_subtext, View.VISIBLE)
+            views.setTextViewText(R.id.widget_context_subtext, splitParts[1])
+            views.setColor(
+                R.id.widget_context_subtext,
+                "setTextColor",
+                if (card.isUrgent) R.color.widget_text_urgent else R.color.widget_text_secondary
+            )
+        } else {
+            views.setTextViewText(R.id.widget_context_text, card.text)
+            views.setViewVisibility(R.id.widget_context_subtext, View.GONE)
+        }
+
+        val contextTapIntent = when (iconType) {
+            ContextIconType.CALENDAR, ContextIconType.NOTIFICATION -> calendarPendingIntent
+            ContextIconType.RAIN, ContextIconType.WEATHER -> weatherPendingIntent
+            ContextIconType.SLEEP, ContextIconType.ALERT, ContextIconType.STEPS -> healthPendingIntent
+            ContextIconType.WATCH, ContextIconType.BATTERY_LOW -> watchPendingIntent
+            ContextIconType.EARBUDS -> audioPendingIntent
+            ContextIconType.MUSIC -> youtubeMusicPendingIntent
+            ContextIconType.SPARKLE -> openAppPendingIntent
+        }
+        views.setOnClickPendingIntent(R.id.widget_context_text_group, contextTapIntent)
+        views.setOnClickPendingIntent(R.id.widget_context_icon_badge, contextTapIntent)
+
+        if (!card.actionLabel.isNullOrBlank() && !card.actionUrl.isNullOrBlank()) {
+            views.setViewVisibility(R.id.widget_join_chip, View.VISIBLE)
+            views.setTextViewText(R.id.widget_join_chip, card.actionLabel)
+            val joinIntent = Intent(Intent.ACTION_VIEW, Uri.parse(card.actionUrl)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            views.setOnClickPendingIntent(
+                R.id.widget_join_chip,
+                PendingIntent.getActivity(
+                    context,
+                    REQ_JOIN_MEETING,
+                    joinIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+        } else {
+            views.setViewVisibility(R.id.widget_join_chip, View.GONE)
+        }
+    }
+
     internal fun resolveWeatherDrawable(weather: WeatherSnapshot): Int {
         val cond = weather.conditionText.lowercase()
         val emoji = weather.iconEmoji
@@ -608,4 +783,5 @@ object AtAGlanceWidgetRenderer {
     private const val REQ_OPEN_AUDIO = 111
     private const val REQ_OPEN_CALENDAR = 112
     private const val REQ_OPEN_YT_MUSIC = 113
+    private const val REQ_CAROUSEL_TEMPLATE = 114
 }

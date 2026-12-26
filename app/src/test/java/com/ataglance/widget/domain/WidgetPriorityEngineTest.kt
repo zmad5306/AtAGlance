@@ -384,7 +384,7 @@ class WidgetPriorityEngineTest {
 
     @Test
     fun priorityEngineIncludesYouTubeMusicAndLibrePodsAirPodsCards() {
-        val now = 1_700_000_000_000L
+        val now = Instant.parse("2026-12-25T10:00:00Z").toEpochMilli()
         val snapshot = WidgetSnapshot(
             activeMedia = MediaPlaybackSnapshot(
                 packageName = "com.google.android.apps.youtube.music",
@@ -423,5 +423,20 @@ class WidgetPriorityEngineTest {
         assertEquals(ContextIconType.EARBUDS, WidgetPriorityEngine.resolveIconType(airPodsCard))
         assertFalse(cards.any { it.id == "bluetooth_watch_and_audio" })
         assertTrue(cards.any { it.id == "bluetooth_watch" })
+
+        val billboard = WidgetPriorityEngine.buildRightNowBillboardCards(
+            snapshot = snapshot.copy(
+                weather = WeatherSnapshot(68, 72, 55, "Partly Cloudy", "⛅"),
+                stepProgress = StepProgressSnapshot(4620, 8000, now)
+            ),
+            settings = WidgetSettings(),
+            nowEpochMs = now,
+            zoneId = ZoneOffset.UTC
+        )
+        assertTrue(billboard.any { it.id == "media_yt_music" })
+        assertTrue(billboard.any { it.id == "airpods_librepods" })
+        assertFalse(billboard.any { it.id == "weather_calm" })
+        assertFalse(billboard.any { it.id == "bluetooth_watch" })
+        assertFalse(billboard.any { it.id == "health_steps" })
     }
 }

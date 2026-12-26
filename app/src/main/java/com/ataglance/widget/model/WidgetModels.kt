@@ -61,6 +61,7 @@ data class WidgetSettings(
     val sleepRecapHoursAfterWake: Int = 4,
     val showStepsCard: Boolean = true,
     val dailyStepGoal: Int = 8000,
+    val liveUpdatesEnabled: Boolean = true,
     val demoModeEnabled: Boolean = true
 )
 

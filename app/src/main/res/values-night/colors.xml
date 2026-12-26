@@ -6,7 +6,7 @@
 
     <!-- Priority Context Row -->
     <color name="widget_card_surface">@android:color/transparent</color>
-    <color name="widget_card_urgent_surface">#66B3261E</color>
+    <color name="widget_card_urgent_surface">@android:color/transparent</color>
     <color name="widget_icon_badge_bg">#57263042</color>
     <color name="widget_icon_badge_urgent_bg">#99D93025</color>
 

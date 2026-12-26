@@ -271,11 +271,26 @@ class WidgetStateStore(private val context: Context) {
                     updatedAtEpochMs = nowEpochMs
                 ),
                 BluetoothBatteryInfo(
-                    deviceName = "Pixel Buds Pro",
-                    batteryPercent = 84,
+                    deviceName = "AirPods Pro",
+                    batteryPercent = 88,
                     kind = BluetoothDeviceKind.AUDIO,
                     updatedAtEpochMs = nowEpochMs
                 )
+            ),
+            airPodsStatus = AirPodsBatteryStatus(
+                deviceName = "AirPods Pro",
+                leftPercent = 92,
+                rightPercent = 88,
+                casePercent = 74,
+                noiseControlMode = "ANC",
+                updatedAtEpochMs = nowEpochMs
+            ),
+            activeMedia = MediaPlaybackSnapshot(
+                packageName = "com.google.android.apps.youtube.music",
+                title = "Midnight City",
+                artist = "M83",
+                isPlaying = true,
+                updatedAtEpochMs = nowEpochMs
             ),
             sleepSummary = SleepQualitySummary(
                 totalSleepMinutes = 438, // 7h 18m
