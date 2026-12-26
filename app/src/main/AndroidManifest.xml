@@ -13,6 +13,7 @@
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
     <queries>
+        <package android:name="com.google.android.apps.weather" />
         <package android:name="com.google.android.apps.bard" />
         <package android:name="com.google.android.googlequicksearchbox" />
         <package android:name="com.google.android.apps.tasks" />
@@ -20,6 +21,7 @@
         <package android:name="com.microsoft.office.outlook" />
         <package android:name="com.google.android.apps.healthdata" />
         <package android:name="com.google.android.apps.wear.companion" />
+        <package android:name="com.accuweather.android" />
         <intent>
             <action android:name="android.intent.action.VOICE_COMMAND" />
         </intent>

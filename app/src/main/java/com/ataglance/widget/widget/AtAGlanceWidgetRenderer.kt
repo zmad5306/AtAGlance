@@ -26,6 +26,7 @@ import com.ataglance.widget.model.WidgetSnapshot
 import com.ataglance.widget.ui.MainActivity
 import com.ataglance.widget.ui.QuickBrainDumpActivity
 import com.ataglance.widget.ui.QuickTaskClearActivity
+import com.ataglance.widget.util.WeatherLauncher
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -119,7 +120,7 @@ object AtAGlanceWidgetRenderer {
             views.setTextViewText(R.id.widget_primary_subtitle, "Tap to configure")
         }
 
-        // Tapping header or stat tiles opens the companion settings app
+        // Tapping stat tiles opens the companion settings app
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -129,7 +130,15 @@ object AtAGlanceWidgetRenderer {
             openAppIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        views.setOnClickPendingIntent(R.id.widget_header_tap, openAppPendingIntent)
+
+        // Tapping the weather header opens Pixel Weather directly
+        val weatherPendingIntent = PendingIntent.getActivity(
+            context,
+            REQ_OPEN_WEATHER,
+            WeatherLauncher.buildLaunchIntent(context),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        views.setOnClickPendingIntent(R.id.widget_header_tap, weatherPendingIntent)
 
         // 2. Zone 2 — Priority Context Card + Prev/Next Pager
         val cards = WidgetPriorityEngine.buildCards(snapshot, settings, nowEpochMs)
@@ -507,4 +516,5 @@ object AtAGlanceWidgetRenderer {
     private const val REQ_QUICK_ADD = 105
     private const val REQ_GEMINI_LIVE = 106
     private const val REQ_PREV_CARD = 107
+    private const val REQ_OPEN_WEATHER = 108
 }
