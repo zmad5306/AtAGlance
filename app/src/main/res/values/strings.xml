@@ -3,6 +3,8 @@
     <string name="widget_name">AtAGlance</string>
     <string name="widget_description">Pixel-seamless weather, Outlook meetings, ADHD overdue task nag, and 1-tap Gemini Live.</string>
     <string name="notification_listener_label">AtAGlance Outlook Mirror</string>
+    <string name="accessibility_gemini_live_label">AtAGlance 1-Tap Gemini Live</string>
+    <string name="accessibility_gemini_live_description">Automatically taps Gemini\'s Live button once when you launch Gemini from the AtAGlance widget. Idle at all other times.</string>
     <string name="action_join">Join</string>
     <string name="cd_gemini_live">Launch Gemini Live</string>
     <string name="cd_quick_add">Quick add task</string>

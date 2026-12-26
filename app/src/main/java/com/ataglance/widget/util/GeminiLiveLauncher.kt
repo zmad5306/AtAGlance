@@ -8,8 +8,8 @@ import android.widget.Toast
 
 /**
  * Multi-strategy launcher for Gemini Live on Pixel & Android devices.
- * Tries direct Gemini Live / voice entry points first, falling back gracefully
- * to the Gemini app or the system assistant if Google changes internal activity names.
+ * When the opt-in [GeminiLiveAutoTapService] accessibility helper is enabled, arms a
+ * one-shot 6-second window so Gemini's "Live" button is tapped automatically right on open.
  */
 object GeminiLiveLauncher {
 
@@ -17,29 +17,40 @@ object GeminiLiveLauncher {
     private const val GOOGLE_APP_PACKAGE = "com.google.android.googlequicksearchbox"
 
     fun launch(context: Context) {
+        if (GeminiLiveAutoTapService.isEnabled(context)) {
+            GeminiLiveAutoTapController.arm()
+        }
+
         val candidates = listOf(
-            // 1. Direct Gemini Live exported entry point (when exposed by the installed Gemini version)
+            // 1. Standalone Gemini shell entry point
             Intent().apply {
                 component = ComponentName(
                     GEMINI_PACKAGE,
                     "com.google.android.apps.bard.shellapp.BardEntryPointActivity"
                 )
-                putExtra("launch_live", true)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             },
             // 2. Standard launcher intent for Google Gemini app
             context.packageManager.getLaunchIntentForPackage(GEMINI_PACKAGE)?.apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             },
-            // 3. System Voice Command (invokes Gemini when set as default digital assistant on Pixel)
+            // 3. Google App's Robin (Gemini) launcher entry point
+            Intent().apply {
+                component = ComponentName(
+                    GOOGLE_APP_PACKAGE,
+                    "com.google.android.apps.search.assistant.surfaces.voice.robin.launcher.RobinEntryPointActivity"
+                )
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            // 4. System Voice Command (invokes Gemini when set as default digital assistant on Pixel)
             Intent(Intent.ACTION_VOICE_COMMAND).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             },
-            // 4. System Assist intent
+            // 5. System Assist intent
             Intent(Intent.ACTION_ASSIST).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             },
-            // 5. Google App fallback
+            // 6. Google App fallback
             context.packageManager.getLaunchIntentForPackage(GOOGLE_APP_PACKAGE)?.apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -53,6 +64,8 @@ object GeminiLiveLauncher {
             }.getOrDefault(false)
             if (launched) return
         }
+
+        GeminiLiveAutoTapController.disarm()
 
         // Last resort: open Gemini web
         runCatching {

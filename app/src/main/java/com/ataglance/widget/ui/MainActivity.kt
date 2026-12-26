@@ -100,6 +100,7 @@ import com.ataglance.widget.model.WidgetSettings
 import com.ataglance.widget.model.WidgetSnapshot
 import com.ataglance.widget.ui.theme.AtAGlanceTheme
 import com.ataglance.widget.util.AppSigningInfo
+import com.ataglance.widget.util.GeminiLiveAutoTapService
 import com.ataglance.widget.util.GeminiLiveLauncher
 import com.ataglance.widget.widget.AtAGlanceWidgetProvider
 import com.ataglance.widget.widget.AtAGlanceWidgetRenderer
@@ -247,6 +248,9 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
             "enabled_notification_listeners"
         ).orEmpty()
         enabled.contains(context.packageName)
+    }
+    val hasGeminiLiveHelper = remember(permissionTick) {
+        GeminiLiveAutoTapService.isEnabled(context)
     }
 
     fun mutateSettings(transform: (WidgetSettings) -> WidgetSettings) {
@@ -564,6 +568,18 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                     granted = hasBluetooth,
                     onRequest = {
                         permissionLauncher.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT))
+                    }
+                )
+                PermissionRow(
+                    title = "1-Tap Gemini Live Helper (Accessibility)",
+                    granted = hasGeminiLiveHelper,
+                    onRequest = {
+                        Toast.makeText(
+                            context,
+                            "Enable \"AtAGlance 1-Tap Gemini Live\" in Accessibility",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     }
                 )
                 PermissionRow(
