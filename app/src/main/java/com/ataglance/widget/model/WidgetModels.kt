@@ -46,6 +46,8 @@ data class WidgetSettings(
     val fallbackLatitude: Double = 37.7749,
     val fallbackLongitude: Double = -122.4194,
     val outlookOnlyCalendarFilter: Boolean = true,
+    val googleTasksSignedIn: Boolean = false,
+    val googleTasksAccountEmail: String = "",
     val googleTasksBearerToken: String = "",
     val googleTasksListId: String = "@default",
     val dailyAnchorEnabled: Boolean = true,
@@ -86,6 +88,13 @@ data class WeatherSnapshot(
         return "H $h° / L $l°"
     }
 
+    fun displayCompactHighLow(useFahrenheit: Boolean): String? {
+        if (highF == null || lowF == null) return null
+        val h = if (useFahrenheit) highF else fToC(highF)
+        val l = if (useFahrenheit) lowF else fToC(lowF)
+        return "$h°/$l°"
+    }
+
     private fun fToC(f: Int): Int = ((f - 32) * 5.0 / 9.0).toInt()
 }
 
@@ -107,16 +116,20 @@ data class TaskItem(
     /** ISO-8601 local date (yyyy-MM-dd), or empty for undated tasks. */
     val dueDateIso: String = "",
     val completed: Boolean = false,
-    val syncedWithGoogle: Boolean = false
+    val syncedWithGoogle: Boolean = false,
+    val isInboxDump: Boolean = false,
+    val notes: String = "",
+    val createdAtEpochMs: Long = 0L
 )
 
 @Serializable
 data class TaskCounts(
     val overdue: Int = 0,
     val dueToday: Int = 0,
-    val upcoming: Int = 0
+    val upcoming: Int = 0,
+    val inbox: Int = 0
 ) {
-    val hasAlert: Boolean get() = overdue > 0 || dueToday > 0
+    val hasAlert: Boolean get() = overdue > 0 || dueToday > 0 || inbox > 0
 }
 
 @Serializable
@@ -171,6 +184,16 @@ data class SleepQualitySummary(
         val m = totalSleepMinutes % 60
         return if (h > 0) "${h}h ${m}m" else "${m}m"
     }
+
+    fun formattedCompactDuration(): String {
+        val h = totalSleepMinutes / 60
+        val m = totalSleepMinutes % 60
+        return when {
+            h > 0 && m > 0 -> "${h}h${m}m"
+            h > 0 -> "${h}h"
+            else -> "${m}m"
+        }
+    }
 }
 
 @Serializable
@@ -203,11 +226,26 @@ data class WidgetSnapshot(
     val lastUpdatedEpochMs: Long = 0L
 )
 
+enum class ContextIconType {
+    CALENDAR,
+    NOTIFICATION,
+    WATCH,
+    BATTERY_LOW,
+    RAIN,
+    WEATHER,
+    SLEEP,
+    ALERT,
+    EARBUDS,
+    STEPS,
+    SPARKLE
+}
+
 data class ContextCard(
     val id: String,
     val badgeEmoji: String,
     val text: String,
     val actionLabel: String? = null,
     val actionUrl: String? = null,
-    val isUrgent: Boolean = false
+    val isUrgent: Boolean = false,
+    val iconType: ContextIconType = ContextIconType.SPARKLE
 )

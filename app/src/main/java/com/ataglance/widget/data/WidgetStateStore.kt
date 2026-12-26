@@ -79,13 +79,22 @@ class WidgetStateStore(private val context: Context) {
         return updated
     }
 
-    suspend fun addLocalTask(title: String, dueDateIso: String = LocalDate.now().toString()): TaskItem {
+    suspend fun addLocalTask(
+        title: String,
+        dueDateIso: String = LocalDate.now().toString(),
+        isInboxDump: Boolean = false,
+        notes: String = ""
+    ): TaskItem {
+        val prefix = if (isInboxDump) "inbox_" else "local_"
         val item = TaskItem(
-            id = "local_${UUID.randomUUID()}",
+            id = "$prefix${UUID.randomUUID()}",
             title = title.trim(),
-            dueDateIso = dueDateIso,
+            dueDateIso = if (isInboxDump) "" else dueDateIso,
             completed = false,
-            syncedWithGoogle = false
+            syncedWithGoogle = false,
+            isInboxDump = isInboxDump,
+            notes = notes.trim(),
+            createdAtEpochMs = System.currentTimeMillis()
         )
         updateSnapshot { snap ->
             snap.copy(
@@ -94,6 +103,39 @@ class WidgetStateStore(private val context: Context) {
             )
         }
         return item
+    }
+
+    suspend fun triageInboxDump(
+        taskId: String,
+        dueDateIso: String,
+        syncedReplacement: TaskItem? = null
+    ) {
+        updateSnapshot { snap ->
+            val updatedTasks = snap.tasks.map { task ->
+                if (task.id == taskId) {
+                    syncedReplacement ?: task.copy(
+                        dueDateIso = dueDateIso,
+                        isInboxDump = false,
+                        completed = false
+                    )
+                } else {
+                    task
+                }
+            }
+            snap.copy(
+                tasks = updatedTasks,
+                lastUpdatedEpochMs = System.currentTimeMillis()
+            )
+        }
+    }
+
+    suspend fun deleteTask(taskId: String) {
+        updateSnapshot { snap ->
+            snap.copy(
+                tasks = snap.tasks.filterNot { it.id == taskId },
+                lastUpdatedEpochMs = System.currentTimeMillis()
+            )
+        }
     }
 
     suspend fun toggleTaskCompleted(taskId: String): TaskItem? {
@@ -125,9 +167,15 @@ class WidgetStateStore(private val context: Context) {
     }
 
     suspend fun cycleActiveCard(totalCards: Int) {
+        stepActiveCard(totalCards, delta = 1)
+    }
+
+    suspend fun stepActiveCard(totalCards: Int, delta: Int) {
         if (totalCards <= 1) return
         updateSnapshot { snap ->
-            snap.copy(activeCardIndex = (snap.activeCardIndex + 1) % totalCards)
+            val current = ((snap.activeCardIndex % totalCards) + totalCards) % totalCards
+            val next = ((current + delta) % totalCards + totalCards) % totalCards
+            snap.copy(activeCardIndex = next)
         }
     }
 
@@ -161,8 +209,9 @@ class WidgetStateStore(private val context: Context) {
     }
 
     /**
-     * Generates a realistic demo snapshot matching the Pixel Launcher mockup,
-     * including Pixel Watch battery, overnight sleep apnea metrics, and daily steps.
+     * Generates a realistic demo snapshot matching the 4x2 Pixel Launcher design,
+     * including Pixel Watch battery, overnight sleep apnea metrics, steps, overdue tasks,
+     * and untriaged brain-dump inbox items.
      */
     fun buildDemoSnapshot(nowEpochMs: Long = System.currentTimeMillis()): WidgetSnapshot {
         val today = LocalDate.now()
@@ -226,7 +275,22 @@ class WidgetStateStore(private val context: Context) {
                 TaskItem("demo_2", "Renew car registration", yesterday, completed = false),
                 TaskItem("demo_3", "Reply to insurance email", yesterday, completed = false),
                 TaskItem("demo_4", "Pick up prescription", todayIso, completed = false),
-                TaskItem("demo_5", "Review PR #42 before 5pm", todayIso, completed = false)
+                TaskItem(
+                    id = "demo_dump_1",
+                    title = "Ask dentist about nightguard adjustment",
+                    dueDateIso = "",
+                    completed = false,
+                    isInboxDump = true,
+                    createdAtEpochMs = nowEpochMs - 45 * 60_000L
+                ),
+                TaskItem(
+                    id = "demo_dump_2",
+                    title = "Order CPAP mask cushion replacement",
+                    dueDateIso = "",
+                    completed = false,
+                    isInboxDump = true,
+                    createdAtEpochMs = nowEpochMs - 15 * 60_000L
+                )
             ),
             activeCardIndex = 0,
             lastUpdatedEpochMs = nowEpochMs

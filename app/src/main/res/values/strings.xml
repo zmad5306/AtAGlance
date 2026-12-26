@@ -6,6 +6,8 @@
     <string name="action_join">Join</string>
     <string name="cd_gemini_live">Launch Gemini Live</string>
     <string name="cd_quick_add">Quick add task</string>
-    <string name="cd_tasks_nag">View overdue and due-today tasks</string>
+    <string name="cd_tasks_nag">View overdue tasks and inbox brain dumps</string>
     <string name="cd_daily_anchor">Check off daily anchor</string>
+    <string name="cd_prev_card">Previous card</string>
+    <string name="cd_next_card">Next card</string>
 </resources>
