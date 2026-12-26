@@ -11,6 +11,7 @@ import androidx.work.WorkerParameters
 import com.ataglance.widget.data.WidgetStateStore
 import com.ataglance.widget.data.bluetooth.BluetoothBatteryRepository
 import com.ataglance.widget.data.calendar.OutlookCalendarRepository
+import com.ataglance.widget.data.health.HealthConnectRepository
 import com.ataglance.widget.data.tasks.GoogleTasksRepository
 import com.ataglance.widget.data.weather.WeatherRepository
 import com.ataglance.widget.widget.AtAGlanceWidgetRenderer
@@ -38,7 +39,10 @@ class WidgetRefreshWorker(
         val weather = WeatherRepository(applicationContext).fetchWeather(settings)
         val nextEvent = OutlookCalendarRepository(applicationContext).fetchNextEvent(settings, now)
         val remoteTasks = GoogleTasksRepository().fetchRemoteTasks(settings)
-        val bluetooth = BluetoothBatteryRepository(applicationContext).readConnectedDeviceBattery()
+        val bluetoothDevices = BluetoothBatteryRepository(applicationContext).readConnectedDevices()
+        val healthRepo = HealthConnectRepository(applicationContext)
+        val sleepSummary = healthRepo.fetchLatestSleepSummary()
+        val stepProgress = healthRepo.fetchTodaySteps(settings)
 
         store.updateSnapshot { current ->
             val mergedTasks = if (remoteTasks != null) {
@@ -51,7 +55,9 @@ class WidgetRefreshWorker(
             current.copy(
                 weather = weather ?: current.weather,
                 nextEvent = nextEvent,
-                bluetoothDevice = bluetooth,
+                bluetoothDevices = bluetoothDevices,
+                sleepSummary = sleepSummary ?: current.sleepSummary,
+                stepProgress = stepProgress ?: current.stepProgress,
                 tasks = mergedTasks,
                 lastUpdatedEpochMs = now
             )

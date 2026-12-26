@@ -7,9 +7,13 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ataglance.widget.model.BluetoothBatteryInfo
+import com.ataglance.widget.model.BluetoothDeviceKind
 import com.ataglance.widget.model.CalendarEventItem
 import com.ataglance.widget.model.OutlookNotificationAlert
+import com.ataglance.widget.model.SleepQualitySummary
+import com.ataglance.widget.model.StepProgressSnapshot
 import com.ataglance.widget.model.TaskItem
+import com.ataglance.widget.model.WatchStatusAlert
 import com.ataglance.widget.model.WeatherSnapshot
 import com.ataglance.widget.model.WidgetSettings
 import com.ataglance.widget.model.WidgetSnapshot
@@ -137,18 +141,28 @@ class WidgetStateStore(private val context: Context) {
         }
     }
 
-    suspend fun saveBluetoothDevice(info: BluetoothBatteryInfo?) {
+    suspend fun saveBluetoothDevices(devices: List<BluetoothBatteryInfo>) {
         updateSnapshot { snap ->
             snap.copy(
-                bluetoothDevice = info,
+                bluetoothDevices = devices,
+                lastUpdatedEpochMs = System.currentTimeMillis()
+            )
+        }
+    }
+
+    suspend fun saveWatchAlert(alert: WatchStatusAlert?) {
+        updateSnapshot { snap ->
+            snap.copy(
+                watchAlert = alert,
+                activeCardIndex = if (alert != null) 0 else snap.activeCardIndex,
                 lastUpdatedEpochMs = System.currentTimeMillis()
             )
         }
     }
 
     /**
-     * Generates a realistic demo snapshot matching the Pixel Launcher mockup so the
-     * widget looks immediately useful right after installation before APIs are configured.
+     * Generates a realistic demo snapshot matching the Pixel Launcher mockup,
+     * including Pixel Watch battery, overnight sleep apnea metrics, and daily steps.
      */
     fun buildDemoSnapshot(nowEpochMs: Long = System.currentTimeMillis()): WidgetSnapshot {
         val today = LocalDate.now()
@@ -177,9 +191,34 @@ class WidgetStateStore(private val context: Context) {
                 joinUrl = "https://teams.microsoft.com/l/meetup-join/demo",
                 source = "Outlook"
             ),
-            bluetoothDevice = BluetoothBatteryInfo(
-                deviceName = "Pixel Buds Pro",
-                batteryPercent = 84,
+            bluetoothDevices = listOf(
+                BluetoothBatteryInfo(
+                    deviceName = "Pixel Watch",
+                    batteryPercent = 74,
+                    kind = BluetoothDeviceKind.WATCH,
+                    updatedAtEpochMs = nowEpochMs
+                ),
+                BluetoothBatteryInfo(
+                    deviceName = "Pixel Buds Pro",
+                    batteryPercent = 84,
+                    kind = BluetoothDeviceKind.AUDIO,
+                    updatedAtEpochMs = nowEpochMs
+                )
+            ),
+            sleepSummary = SleepQualitySummary(
+                totalSleepMinutes = 438, // 7h 18m
+                awakeMinutes = 24,
+                remMinutes = 98,
+                deepMinutes = 82,
+                awakeCount = 2,
+                avgSpO2Pct = 95,
+                minSpO2Pct = 91,
+                avgRespiratoryRate = 14.8,
+                wakeEpochMs = nowEpochMs - 90 * 60_000L
+            ),
+            stepProgress = StepProgressSnapshot(
+                stepsToday = 4620,
+                goalSteps = 8000,
                 updatedAtEpochMs = nowEpochMs
             ),
             tasks = listOf(

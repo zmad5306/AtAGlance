@@ -1,16 +1,20 @@
 package com.ataglance.widget.domain
 
-import com.ataglance.widget.model.CalendarEventItem
+import com.ataglance.widget.model.BluetoothDeviceKind
 import com.ataglance.widget.model.ContextCard
+import com.ataglance.widget.model.SleepQualitySummary
 import com.ataglance.widget.model.TaskCounts
 import com.ataglance.widget.model.TaskItem
+import com.ataglance.widget.model.WatchAlertType
 import com.ataglance.widget.model.WidgetSettings
 import com.ataglance.widget.model.WidgetSnapshot
+import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.max
 
 object MeetingLinkExtractor {
@@ -81,8 +85,45 @@ object DailyAnchorLogic {
     }
 }
 
+object SleepCardFormatter {
+    fun formatCard(sleep: SleepQualitySummary): ContextCard {
+        val duration = sleep.formattedDuration()
+        val hasDip = sleep.hasLowSpO2Dip
+
+        val detail = buildString {
+            append("Sleep $duration")
+            when {
+                hasDip && sleep.minSpO2Pct != null -> {
+                    append(" · Low SpO2 ${sleep.minSpO2Pct}%")
+                    if (sleep.awakeCount > 0) append(" · ${sleep.awakeCount}w")
+                }
+                sleep.avgSpO2Pct != null && sleep.minSpO2Pct != null -> {
+                    append(" · SpO2 ${sleep.avgSpO2Pct}% (min ${sleep.minSpO2Pct}%)")
+                }
+                sleep.avgSpO2Pct != null -> {
+                    append(" · SpO2 ${sleep.avgSpO2Pct}%")
+                }
+                sleep.awakeMinutes > 0 -> {
+                    append(" · ${sleep.awakeMinutes}m awake")
+                }
+                else -> {
+                    append(" · ${sleep.qualityLabel}")
+                }
+            }
+        }
+
+        return ContextCard(
+            id = "sleep_recap",
+            badgeEmoji = if (hasDip) "⚠️" else "😴",
+            text = detail,
+            isUrgent = hasDip
+        )
+    }
+}
+
 object WidgetPriorityEngine {
     private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a")
+    private val intFormatter: NumberFormat = NumberFormat.getIntegerInstance(Locale.US)
 
     /**
      * Builds the ordered list of active contextual cards so the highest-priority item
@@ -95,6 +136,7 @@ object WidgetPriorityEngine {
         zoneId: ZoneId = ZoneId.systemDefault()
     ): List<ContextCard> {
         val cards = mutableListOf<ContextCard>()
+        val localNow = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId).toLocalTime()
 
         // 1. Imminent or in-progress Outlook meeting (within 45 min)
         snapshot.nextEvent?.let { event ->
@@ -138,7 +180,34 @@ object WidgetPriorityEngine {
             }
         }
 
-        // 3. Imminent rain alert from Google Weather / Open-Meteo
+        // 3. Urgent Pixel Watch alerts ("Put it back on", "Left Watch behind?", or Low Watch Battery)
+        snapshot.watchAlert?.let { alert ->
+            val ageMins = (nowEpochMs - alert.postedAtEpochMs) / 60_000L
+            val maxAge = when (alert.type) {
+                WatchAlertType.CHARGED_PUT_BACK_ON -> 60L
+                WatchAlertType.DISCONNECTED_LEFT_BEHIND -> 20L
+            }
+            if (ageMins in 0..maxAge) {
+                cards += ContextCard(
+                    id = "watch_alert_${alert.type.name}",
+                    badgeEmoji = "⌚",
+                    text = alert.message,
+                    isUrgent = true
+                )
+            }
+        }
+
+        val watchDevice = snapshot.bluetoothDevices.firstOrNull { it.kind == BluetoothDeviceKind.WATCH }
+        if (watchDevice != null && watchDevice.batteryPercent <= settings.watchLowBatteryThreshold) {
+            cards += ContextCard(
+                id = "watch_low_battery",
+                badgeEmoji = "🪫",
+                text = "${watchDevice.deviceName} ${watchDevice.batteryPercent}% · Charge soon",
+                isUrgent = true
+            )
+        }
+
+        // 4. Imminent rain alert from Google Weather / Open-Meteo
         snapshot.weather?.let { w ->
             val rainMins = w.rainStartsInMinutes
             if (rainMins != null && rainMins in 0..90 && w.rainProbabilityPct >= 45) {
@@ -155,18 +224,82 @@ object WidgetPriorityEngine {
             }
         }
 
-        // 4. Connected Bluetooth device battery
-        snapshot.bluetoothDevice?.let { bt ->
-            if (bt.batteryPercent in 0..100) {
+        // 5. Overnight Sleep Quality / Sleep Apnea Morning Recap (from Pixel Watch via Health Connect)
+        if (settings.showMorningSleepCard) {
+            snapshot.sleepSummary?.let { sleep ->
+                val hoursSinceWake = if (sleep.wakeEpochMs > 0L) {
+                    (nowEpochMs - sleep.wakeEpochMs) / 3_600_000L
+                } else {
+                    0L
+                }
+                val windowHours = if (sleep.hasLowSpO2Dip) {
+                    max(settings.sleepRecapHoursAfterWake, 10)
+                } else {
+                    settings.sleepRecapHoursAfterWake
+                }
+                if (hoursSinceWake in 0..windowHours.toLong()) {
+                    cards += SleepCardFormatter.formatCard(sleep)
+                }
+            }
+        }
+
+        // 6. Connected Watch + Earbuds battery summary
+        val validDevices = snapshot.bluetoothDevices.filter { it.batteryPercent in 0..100 }
+        if (validDevices.isNotEmpty()) {
+            val audioDevice = validDevices.firstOrNull { it.kind == BluetoothDeviceKind.AUDIO }
+            val otherDevice = validDevices.firstOrNull { it.kind == BluetoothDeviceKind.OTHER }
+            when {
+                watchDevice != null && audioDevice != null -> {
+                    cards += ContextCard(
+                        id = "bluetooth_watch_and_audio",
+                        badgeEmoji = "⌚",
+                        text = "${watchDevice.batteryPercent}% · 🎧 ${audioDevice.batteryPercent}%"
+                    )
+                }
+                watchDevice != null -> {
+                    cards += ContextCard(
+                        id = "bluetooth_watch",
+                        badgeEmoji = "⌚",
+                        text = "${watchDevice.deviceName} · ${watchDevice.batteryPercent}%"
+                    )
+                }
+                audioDevice != null -> {
+                    cards += ContextCard(
+                        id = "bluetooth_audio",
+                        badgeEmoji = "🎧",
+                        text = "${audioDevice.deviceName} · ${audioDevice.batteryPercent}%"
+                    )
+                }
+                otherDevice != null -> {
+                    cards += ContextCard(
+                        id = "bluetooth_other",
+                        badgeEmoji = "🔋",
+                        text = "${otherDevice.deviceName} · ${otherDevice.batteryPercent}%"
+                    )
+                }
+            }
+        }
+
+        // 7. Daily Steps / Afternoon ADHD Movement Nudge (from Pixel Watch via Health Connect)
+        if (settings.showStepsCard) {
+            snapshot.stepProgress?.let { steps ->
+                val formattedSteps = intFormatter.format(steps.stepsToday)
+                val formattedGoal = intFormatter.format(steps.goalSteps.coerceAtLeast(1))
+                val isLowAfternoon = localNow.hour >= 14 && steps.stepsToday < (steps.goalSteps * 0.5)
+                val stepText = if (isLowAfternoon) {
+                    "$formattedSteps steps · Quick walk?"
+                } else {
+                    "$formattedSteps / $formattedGoal steps"
+                }
                 cards += ContextCard(
-                    id = "bluetooth_${bt.deviceName}",
-                    badgeEmoji = "🎧",
-                    text = "${bt.deviceName} · ${bt.batteryPercent}%"
+                    id = "health_steps",
+                    badgeEmoji = "👟",
+                    text = stepText
                 )
             }
         }
 
-        // 5. Later upcoming Outlook meeting today (> 45 min away)
+        // 8. Later upcoming Outlook meeting today (> 45 min away)
         snapshot.nextEvent?.let { event ->
             val minsUntil = ((event.startEpochMs - nowEpochMs) / 60_000L).toInt()
             if (minsUntil > 45) {
@@ -176,14 +309,12 @@ object WidgetPriorityEngine {
                 cards += ContextCard(
                     id = "meeting_later_${event.id}",
                     badgeEmoji = "📅",
-                    text = "${event.title} at $startTimeStr",
-                    actionLabel = null,
-                    actionUrl = null
+                    text = "${event.title} at $startTimeStr"
                 )
             }
         }
 
-        // 6. Calm weather summary fallback
+        // 9. Calm weather summary fallback
         snapshot.weather?.let { w ->
             val hiLo = w.displayHighLow(settings.useFahrenheit)
             val summary = if (hiLo != null) "${w.conditionText} · $hiLo" else w.conditionText
