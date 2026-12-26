@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pixel Material You Dynamic Light Surface Tokens (API 31+) -->
+    <color name="widget_surface">@android:color/system_neutral1_10</color>
+    <color name="widget_surface_stroke">@android:color/system_neutral2_100</color>
+
+    <!-- Priority Context Card -->
+    <color name="widget_card_surface">@android:color/system_accent2_50</color>
+    <color name="widget_card_urgent_surface">#FFFCE8E6</color>
+    <color name="widget_icon_badge_bg">@android:color/system_accent1_100</color>
+    <color name="widget_icon_badge_urgent_bg">#FFFAD2CF</color>
+
+    <!-- Typography & Icons -->
+    <color name="widget_text_primary">@android:color/system_neutral1_900</color>
+    <color name="widget_text_secondary">@android:color/system_neutral2_700</color>
+    <color name="widget_text_urgent">#FFB3261E</color>
+    <color name="widget_icon_primary">@android:color/system_accent1_800</color>
+    <color name="widget_icon_muted">@android:color/system_neutral2_700</color>
+
+    <!-- Quick Action Buttons -->
+    <color name="widget_action_bg">@android:color/system_accent1_100</color>
+    <color name="widget_action_icon">@android:color/system_accent1_900</color>
+    <color name="widget_gemini_start">#FFD2E3FC</color>
+    <color name="widget_gemini_center">#FFE2D9FA</color>
+    <color name="widget_gemini_end">#FFD6E4FF</color>
+    <color name="widget_gemini_icon">#FF1A47B8</color>
+
+    <!-- Join CTA & Pager -->
+    <color name="widget_join_bg">@android:color/system_accent1_600</color>
+    <color name="widget_join_text">@android:color/system_neutral1_0</color>
+    <color name="widget_pager_bg">@android:color/system_neutral1_10</color>
+
+    <!-- Telemetry Strip Chips -->
+    <color name="widget_chip_surface">@android:color/system_neutral2_100</color>
+    <color name="widget_chip_warn_surface">#FFFCE8E6</color>
+    <color name="widget_chip_warn_text">#FFB3261E</color>
+
+    <!-- Daily Anchor Tertiary Pill -->
+    <color name="widget_anchor_surface">@android:color/system_accent3_100</color>
+    <color name="widget_anchor_text">@android:color/system_accent3_900</color>
+</resources>

@@ -6,6 +6,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import com.ataglance.widget.R
@@ -44,9 +46,37 @@ object AtAGlanceWidgetRenderer {
         val settings = store.getSettings()
         val snapshot = store.getSnapshot()
 
-        val views = buildRemoteViews(context, settings, snapshot)
+        val nowMs = System.currentTimeMillis()
+        val today = LocalDate.now()
+        val nowTime = LocalTime.now()
+
+        val compactViews = buildRemoteViews(
+            context = context,
+            settings = settings,
+            snapshot = snapshot,
+            nowEpochMs = nowMs,
+            today = today,
+            nowTime = nowTime,
+            compact = true
+        )
+        val fullViews = buildRemoteViews(
+            context = context,
+            settings = settings,
+            snapshot = snapshot,
+            nowEpochMs = nowMs,
+            today = today,
+            nowTime = nowTime,
+            compact = false
+        )
+        val responsiveViews = RemoteViews(
+            mapOf(
+                SizeF(180f, 64f) to compactViews,
+                SizeF(250f, 128f) to fullViews
+            )
+        )
+
         for (appWidgetId in ids) {
-            manager.updateAppWidget(appWidgetId, views)
+            manager.updateAppWidget(appWidgetId, responsiveViews)
         }
     }
 
@@ -56,48 +86,60 @@ object AtAGlanceWidgetRenderer {
         snapshot: WidgetSnapshot,
         nowEpochMs: Long = System.currentTimeMillis(),
         today: LocalDate = LocalDate.now(),
-        nowTime: LocalTime = LocalTime.now()
+        nowTime: LocalTime = LocalTime.now(),
+        compact: Boolean = false
     ): RemoteViews {
-        val views = RemoteViews(context.packageName, R.layout.widget_at_a_glance)
+        val layoutRes = if (compact) R.layout.widget_at_a_glance_compact else R.layout.widget_at_a_glance
+        val views = RemoteViews(context.packageName, layoutRes)
 
-        // 1. Primary Line (adapts to Stock Pixel Launcher "Below Pixel Date" vs Full Top Row)
+        // 1. Zone 1 — Hero Weather & Date Header
         val weather = snapshot.weather
         if (weather != null) {
             views.setViewVisibility(R.id.widget_primary_icon, View.VISIBLE)
             views.setImageViewResource(R.id.widget_primary_icon, resolveWeatherDrawable(weather))
-        } else {
-            views.setViewVisibility(R.id.widget_primary_icon, View.GONE)
-        }
+            views.setViewVisibility(R.id.widget_primary_temp, View.VISIBLE)
+            views.setTextViewText(R.id.widget_primary_temp, weather.displayTemp(settings.useFahrenheit))
 
-        val compactHiLo = weather?.displayCompactHighLow(settings.useFahrenheit)
-        val primaryLine = when (settings.placementMode) {
-            PlacementMode.TOP_ROW -> {
-                val datePart = today.format(dateFormatter)
-                if (weather != null) {
-                    "$datePart · ${weather.displayTemp(settings.useFahrenheit)}"
-                } else {
-                    datePart
-                }
-            }
-            PlacementMode.BELOW_PIXEL_DATE -> {
-                if (weather != null) {
-                    buildString {
-                        append(weather.displayTemp(settings.useFahrenheit))
-                        append(" · ")
+            val formattedHiLo = weather.displayHighLow(settings.useFahrenheit)?.replace(" / ", " · ")
+            val compactHiLo = weather.displayCompactHighLow(settings.useFahrenheit)
+
+            when (settings.placementMode) {
+                PlacementMode.TOP_ROW -> {
+                    views.setTextViewText(R.id.widget_primary_title, today.format(dateFormatter))
+                    val sub = buildString {
                         append(weather.conditionText)
                         if (compactHiLo != null) {
                             append(" · ")
                             append(compactHiLo)
                         }
                     }
-                } else {
-                    "AtAGlance Ready"
+                    views.setViewVisibility(R.id.widget_primary_subtitle, View.VISIBLE)
+                    views.setTextViewText(R.id.widget_primary_subtitle, sub)
+                }
+                PlacementMode.BELOW_PIXEL_DATE -> {
+                    views.setTextViewText(R.id.widget_primary_title, weather.conditionText)
+                    if (formattedHiLo != null) {
+                        views.setViewVisibility(R.id.widget_primary_subtitle, View.VISIBLE)
+                        views.setTextViewText(R.id.widget_primary_subtitle, formattedHiLo)
+                    } else {
+                        views.setViewVisibility(R.id.widget_primary_subtitle, View.GONE)
+                    }
                 }
             }
+        } else {
+            views.setViewVisibility(R.id.widget_primary_icon, View.GONE)
+            views.setViewVisibility(R.id.widget_primary_temp, View.GONE)
+            val fallbackTitle = if (settings.placementMode == PlacementMode.TOP_ROW) {
+                today.format(dateFormatter)
+            } else {
+                "AtAGlance"
+            }
+            views.setTextViewText(R.id.widget_primary_title, fallbackTitle)
+            views.setViewVisibility(R.id.widget_primary_subtitle, View.VISIBLE)
+            views.setTextViewText(R.id.widget_primary_subtitle, "Tap to configure")
         }
-        views.setTextViewText(R.id.widget_primary_line, primaryLine)
 
-        // Tapping header or stat chips opens the companion settings app
+        // Tapping header or stat tiles opens the companion settings app
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -109,16 +151,50 @@ object AtAGlanceWidgetRenderer {
         )
         views.setOnClickPendingIntent(R.id.widget_header_tap, openAppPendingIntent)
 
-        // 2. Contextual Priority Slot + Prev/Next Pager
+        // 2. Zone 2 — Priority Context Card + Prev/Next Pager
         val cards = WidgetPriorityEngine.buildCards(snapshot, settings, nowEpochMs)
         val (activeCard, activeIdx) = WidgetPriorityEngine.selectActiveCard(cards, snapshot.activeCardIndex)
+
+        views.setInt(
+            R.id.widget_context_row,
+            "setBackgroundResource",
+            if (activeCard.isUrgent) R.drawable.bg_context_card_urgent else R.drawable.bg_context_card
+        )
+        views.setInt(
+            R.id.widget_context_icon_badge,
+            "setBackgroundResource",
+            if (activeCard.isUrgent) R.drawable.bg_context_icon_badge_urgent else R.drawable.bg_context_icon_badge
+        )
+        views.setColor(
+            R.id.widget_context_text,
+            "setTextColor",
+            if (activeCard.isUrgent) R.color.widget_text_urgent else R.color.widget_text_primary
+        )
 
         val contextIconRes = resolveContextDrawable(
             iconType = WidgetPriorityEngine.resolveIconType(activeCard),
             weather = weather
         )
         views.setImageViewResource(R.id.widget_context_icon, contextIconRes)
-        views.setTextViewText(R.id.widget_context_text, activeCard.text)
+
+        val splitParts = if (!compact && activeCard.text.length > 22) {
+            activeCard.text.split(" · ", limit = 2)
+        } else {
+            listOf(activeCard.text)
+        }
+        if (splitParts.size == 2 && splitParts[0].isNotBlank() && splitParts[1].isNotBlank()) {
+            views.setTextViewText(R.id.widget_context_text, splitParts[0])
+            views.setViewVisibility(R.id.widget_context_subtext, View.VISIBLE)
+            views.setTextViewText(R.id.widget_context_subtext, splitParts[1])
+            views.setColor(
+                R.id.widget_context_subtext,
+                "setTextColor",
+                if (activeCard.isUrgent) R.color.widget_text_urgent else R.color.widget_text_secondary
+            )
+        } else {
+            views.setTextViewText(R.id.widget_context_text, activeCard.text)
+            views.setViewVisibility(R.id.widget_context_subtext, View.GONE)
+        }
 
         val nextIntent = Intent(context, AtAGlanceWidgetProvider::class.java).apply {
             action = AtAGlanceWidgetProvider.ACTION_NEXT_CARD
@@ -129,8 +205,8 @@ object AtAGlanceWidgetRenderer {
             nextIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        views.setOnClickPendingIntent(R.id.widget_context_text, nextPendingIntent)
-        views.setOnClickPendingIntent(R.id.widget_context_icon, nextPendingIntent)
+        views.setOnClickPendingIntent(R.id.widget_context_text_group, nextPendingIntent)
+        views.setOnClickPendingIntent(R.id.widget_context_icon_badge, nextPendingIntent)
 
         if (cards.size > 1) {
             views.setViewVisibility(R.id.widget_pager_container, View.VISIBLE)
@@ -152,10 +228,10 @@ object AtAGlanceWidgetRenderer {
             views.setViewVisibility(R.id.widget_pager_container, View.GONE)
         }
 
-        // Optional 1-tap Join Meeting chip
+        // Optional 1-tap Join Meeting CTA Pill
         if (!activeCard.actionLabel.isNullOrBlank() && !activeCard.actionUrl.isNullOrBlank()) {
             views.setViewVisibility(R.id.widget_join_chip, View.VISIBLE)
-            views.setTextViewText(R.id.widget_join_chip, "${activeCard.actionLabel} ↗")
+            views.setTextViewText(R.id.widget_join_chip, activeCard.actionLabel)
             val joinIntent = Intent(Intent.ACTION_VIEW, Uri.parse(activeCard.actionUrl)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -172,160 +248,7 @@ object AtAGlanceWidgetRenderer {
             views.setViewVisibility(R.id.widget_join_chip, View.GONE)
         }
 
-        // 3. Glanceable 4x2 Health & Device Stat Strip (Watch Battery, Sleep/SpO2, Steps)
-        val validWatch = snapshot.bluetoothDevices
-            .firstOrNull { it.kind == BluetoothDeviceKind.WATCH && it.batteryPercent in 0..100 }
-        val sleep = if (settings.showMorningSleepCard) {
-            snapshot.sleepSummary?.takeIf { SleepCardFormatter.isFreshForStatChip(it, nowEpochMs) }
-        } else {
-            null
-        }
-        val steps = if (settings.showStepsCard) snapshot.stepProgress else null
-
-        var visibleStats = 0
-
-        if (validWatch != null) {
-            visibleStats++
-            val isLow = validWatch.batteryPercent <= settings.watchLowBatteryThreshold
-            views.setViewVisibility(R.id.widget_chip_watch, View.VISIBLE)
-            views.setInt(
-                R.id.widget_chip_watch,
-                "setBackgroundResource",
-                if (isLow) R.drawable.bg_stat_chip_warn else R.drawable.bg_stat_chip
-            )
-            views.setImageViewResource(
-                R.id.widget_chip_watch_icon,
-                if (isLow) R.drawable.ic_battery_low else R.drawable.ic_watch
-            )
-            views.setTextViewText(R.id.widget_chip_watch_text, "${validWatch.batteryPercent}%")
-            views.setOnClickPendingIntent(R.id.widget_chip_watch, openAppPendingIntent)
-        } else {
-            views.setViewVisibility(R.id.widget_chip_watch, View.GONE)
-        }
-
-        if (sleep != null) {
-            visibleStats++
-            views.setViewVisibility(R.id.widget_chip_sleep, View.VISIBLE)
-            views.setInt(
-                R.id.widget_chip_sleep,
-                "setBackgroundResource",
-                if (sleep.hasLowSpO2Dip) R.drawable.bg_stat_chip_warn else R.drawable.bg_stat_chip
-            )
-            views.setImageViewResource(
-                R.id.widget_chip_sleep_icon,
-                if (sleep.hasLowSpO2Dip) R.drawable.ic_alert_badge else R.drawable.ic_sleep_moon
-            )
-            views.setTextViewText(
-                R.id.widget_chip_sleep_text,
-                SleepCardFormatter.formatCompactChip(sleep)
-            )
-            views.setOnClickPendingIntent(R.id.widget_chip_sleep, openAppPendingIntent)
-        } else {
-            views.setViewVisibility(R.id.widget_chip_sleep, View.GONE)
-        }
-
-        if (steps != null) {
-            visibleStats++
-            views.setViewVisibility(R.id.widget_chip_steps, View.VISIBLE)
-            views.setTextViewText(
-                R.id.widget_chip_steps_text,
-                StepFormatter.formatCompact(steps.stepsToday)
-            )
-            views.setOnClickPendingIntent(R.id.widget_chip_steps, openAppPendingIntent)
-        } else {
-            views.setViewVisibility(R.id.widget_chip_steps, View.GONE)
-        }
-
-        views.setViewVisibility(
-            R.id.widget_stats_row,
-            if (visibleStats > 0) View.VISIBLE else View.GONE
-        )
-
-        // 4. ADHD Tasks & Inbox Nag Pill + Daily Anchor Pill
-        val counts = TaskSummaryCalculator.compute(snapshot.tasks, today)
-        val showAnchor = DailyAnchorLogic.shouldShow(settings, today, nowTime)
-
-        if (!counts.hasAlert && !showAnchor) {
-            views.setViewVisibility(R.id.widget_pills_row, View.GONE)
-        } else {
-            views.setViewVisibility(R.id.widget_pills_row, View.VISIBLE)
-        }
-
-        if (counts.hasAlert) {
-            views.setViewVisibility(R.id.widget_tasks_nag_container, View.VISIBLE)
-            views.setTextViewText(
-                R.id.widget_tasks_nag_text,
-                TaskSummaryCalculator.formatCompactNagLabel(counts)
-            )
-            views.setViewVisibility(
-                R.id.widget_tasks_nag_icon,
-                if (counts.inbox > 0 && counts.overdue == 0) View.VISIBLE else View.GONE
-            )
-
-            if (counts.overdue > 0) {
-                when (settings.nagStyle) {
-                    NagStyle.LAVA_BLOBS -> {
-                        views.setViewVisibility(R.id.widget_lava_flipper, View.VISIBLE)
-                        views.setViewVisibility(R.id.widget_breathe_flipper, View.GONE)
-                        views.setViewVisibility(R.id.widget_static_nag_bg, View.GONE)
-                    }
-                    NagStyle.BREATHING_GLOW -> {
-                        views.setViewVisibility(R.id.widget_lava_flipper, View.GONE)
-                        views.setViewVisibility(R.id.widget_breathe_flipper, View.VISIBLE)
-                        views.setViewVisibility(R.id.widget_static_nag_bg, View.GONE)
-                    }
-                    NagStyle.HIGH_CONTRAST -> {
-                        views.setViewVisibility(R.id.widget_lava_flipper, View.GONE)
-                        views.setViewVisibility(R.id.widget_breathe_flipper, View.GONE)
-                        views.setViewVisibility(R.id.widget_static_nag_bg, View.VISIBLE)
-                        views.setImageViewResource(R.id.widget_static_nag_bg, R.drawable.bg_tasks_high_contrast)
-                    }
-                }
-            } else {
-                // Due-today or inbox-only: warm calm amber pill
-                views.setViewVisibility(R.id.widget_lava_flipper, View.GONE)
-                views.setViewVisibility(R.id.widget_breathe_flipper, View.GONE)
-                views.setViewVisibility(R.id.widget_static_nag_bg, View.VISIBLE)
-                views.setImageViewResource(R.id.widget_static_nag_bg, R.drawable.bg_tasks_today_pill)
-            }
-
-            val clearIntent = Intent(context, QuickTaskClearActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            }
-            views.setOnClickPendingIntent(
-                R.id.widget_tasks_nag_container,
-                PendingIntent.getActivity(
-                    context,
-                    REQ_QUICK_CLEAR,
-                    clearIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            )
-        } else {
-            views.setViewVisibility(R.id.widget_tasks_nag_container, View.GONE)
-        }
-
-        // 5. Daily Anchor Pill (e.g. "Meds")
-        if (showAnchor) {
-            views.setViewVisibility(R.id.widget_anchor_pill, View.VISIBLE)
-            views.setTextViewText(R.id.widget_anchor_text, settings.dailyAnchorLabel)
-            val anchorIntent = Intent(context, AtAGlanceWidgetProvider::class.java).apply {
-                action = AtAGlanceWidgetProvider.ACTION_CHECK_ANCHOR
-            }
-            views.setOnClickPendingIntent(
-                R.id.widget_anchor_pill,
-                PendingIntent.getBroadcast(
-                    context,
-                    REQ_CHECK_ANCHOR,
-                    anchorIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            )
-        } else {
-            views.setViewVisibility(R.id.widget_anchor_pill, View.GONE)
-        }
-
-        // 6. Right-side Circular Quick Actions (+ Brain Dump and Gemini Live)
+        // Quick Action Circular Buttons (present in both compact & full layouts)
         views.setViewVisibility(
             R.id.widget_quick_add_btn,
             if (settings.showQuickAddButton) View.VISIBLE else View.GONE
@@ -361,10 +284,195 @@ object AtAGlanceWidgetRenderer {
             )
         )
 
+        if (compact) {
+            return views
+        }
+
+        // 3. Zone 3 — Full-Width Telemetry Bento Strip (Watch Battery, Sleep/SpO2, Steps)
+        val validWatch = snapshot.bluetoothDevices
+            .firstOrNull { it.kind == BluetoothDeviceKind.WATCH && it.batteryPercent in 0..100 }
+        val sleep = if (settings.showMorningSleepCard) {
+            snapshot.sleepSummary?.takeIf { SleepCardFormatter.isFreshForStatChip(it, nowEpochMs) }
+        } else {
+            null
+        }
+        val steps = if (settings.showStepsCard) snapshot.stepProgress else null
+
+        val showWatch = validWatch != null
+        val showSleep = sleep != null
+        val showSteps = steps != null
+
+        if (showWatch) {
+            val isLow = validWatch.batteryPercent <= settings.watchLowBatteryThreshold
+            views.setViewVisibility(R.id.widget_chip_watch, View.VISIBLE)
+            views.setInt(
+                R.id.widget_chip_watch,
+                "setBackgroundResource",
+                if (isLow) R.drawable.bg_stat_chip_warn else R.drawable.bg_stat_chip
+            )
+            views.setImageViewResource(
+                R.id.widget_chip_watch_icon,
+                if (isLow) R.drawable.ic_battery_low else R.drawable.ic_watch
+            )
+            views.setColor(
+                R.id.widget_chip_watch_text,
+                "setTextColor",
+                if (isLow) R.color.widget_chip_warn_text else R.color.widget_text_primary
+            )
+            views.setTextViewText(R.id.widget_chip_watch_text, "${validWatch.batteryPercent}%")
+            views.setViewLayoutMargin(
+                R.id.widget_chip_watch,
+                RemoteViews.MARGIN_END,
+                if (showSleep || showSteps) 6f else 0f,
+                TypedValue.COMPLEX_UNIT_DIP
+            )
+            views.setOnClickPendingIntent(R.id.widget_chip_watch, openAppPendingIntent)
+        } else {
+            views.setViewVisibility(R.id.widget_chip_watch, View.GONE)
+        }
+
+        if (showSleep) {
+            val isDip = sleep.hasLowSpO2Dip
+            views.setViewVisibility(R.id.widget_chip_sleep, View.VISIBLE)
+            views.setInt(
+                R.id.widget_chip_sleep,
+                "setBackgroundResource",
+                if (isDip) R.drawable.bg_stat_chip_warn else R.drawable.bg_stat_chip
+            )
+            views.setImageViewResource(
+                R.id.widget_chip_sleep_icon,
+                if (isDip) R.drawable.ic_alert_badge else R.drawable.ic_sleep_moon
+            )
+            views.setColor(
+                R.id.widget_chip_sleep_text,
+                "setTextColor",
+                if (isDip) R.color.widget_chip_warn_text else R.color.widget_text_primary
+            )
+            views.setTextViewText(
+                R.id.widget_chip_sleep_text,
+                SleepCardFormatter.formatCompactChip(sleep)
+            )
+            views.setViewLayoutMargin(
+                R.id.widget_chip_sleep,
+                RemoteViews.MARGIN_END,
+                if (showSteps) 6f else 0f,
+                TypedValue.COMPLEX_UNIT_DIP
+            )
+            views.setOnClickPendingIntent(R.id.widget_chip_sleep, openAppPendingIntent)
+        } else {
+            views.setViewVisibility(R.id.widget_chip_sleep, View.GONE)
+        }
+
+        if (showSteps) {
+            views.setViewVisibility(R.id.widget_chip_steps, View.VISIBLE)
+            views.setTextViewText(
+                R.id.widget_chip_steps_text,
+                StepFormatter.formatCompact(steps.stepsToday)
+            )
+            views.setOnClickPendingIntent(R.id.widget_chip_steps, openAppPendingIntent)
+        } else {
+            views.setViewVisibility(R.id.widget_chip_steps, View.GONE)
+        }
+
+        views.setViewVisibility(
+            R.id.widget_stats_row,
+            if (showWatch || showSleep || showSteps) View.VISIBLE else View.GONE
+        )
+
+        // 4. Zone 4 — Full-Width Bottom Action Dock (ADHD Tasks Nag Pill + Daily Anchor Pill)
+        val counts = TaskSummaryCalculator.compute(snapshot.tasks, today)
+        val showAnchor = DailyAnchorLogic.shouldShow(settings, today, nowTime)
+
+        if (!counts.hasAlert && !showAnchor) {
+            views.setViewVisibility(R.id.widget_pills_row, View.GONE)
+        } else {
+            views.setViewVisibility(R.id.widget_pills_row, View.VISIBLE)
+        }
+
+        if (counts.hasAlert) {
+            views.setViewVisibility(R.id.widget_tasks_nag_container, View.VISIBLE)
+            views.setTextViewText(
+                R.id.widget_tasks_nag_text,
+                TaskSummaryCalculator.formatCompactNagLabel(counts)
+            )
+            views.setViewVisibility(R.id.widget_tasks_nag_icon, View.VISIBLE)
+            views.setImageViewResource(
+                R.id.widget_tasks_nag_icon,
+                if (counts.inbox > 0 && counts.overdue == 0) R.drawable.ic_inbox_tray else R.drawable.ic_tasks_dot
+            )
+
+            if (counts.overdue > 0) {
+                when (settings.nagStyle) {
+                    NagStyle.LAVA_BLOBS -> {
+                        views.setViewVisibility(R.id.widget_lava_flipper, View.VISIBLE)
+                        views.setViewVisibility(R.id.widget_breathe_flipper, View.GONE)
+                        views.setViewVisibility(R.id.widget_static_nag_bg, View.GONE)
+                    }
+                    NagStyle.BREATHING_GLOW -> {
+                        views.setViewVisibility(R.id.widget_lava_flipper, View.GONE)
+                        views.setViewVisibility(R.id.widget_breathe_flipper, View.VISIBLE)
+                        views.setViewVisibility(R.id.widget_static_nag_bg, View.GONE)
+                    }
+                    NagStyle.HIGH_CONTRAST -> {
+                        views.setViewVisibility(R.id.widget_lava_flipper, View.GONE)
+                        views.setViewVisibility(R.id.widget_breathe_flipper, View.GONE)
+                        views.setViewVisibility(R.id.widget_static_nag_bg, View.VISIBLE)
+                        views.setImageViewResource(R.id.widget_static_nag_bg, R.drawable.bg_tasks_high_contrast)
+                    }
+                }
+            } else {
+                views.setViewVisibility(R.id.widget_lava_flipper, View.GONE)
+                views.setViewVisibility(R.id.widget_breathe_flipper, View.GONE)
+                views.setViewVisibility(R.id.widget_static_nag_bg, View.VISIBLE)
+                views.setImageViewResource(R.id.widget_static_nag_bg, R.drawable.bg_tasks_today_pill)
+            }
+
+            val clearIntent = Intent(context, QuickTaskClearActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            views.setOnClickPendingIntent(
+                R.id.widget_tasks_nag_container,
+                PendingIntent.getActivity(
+                    context,
+                    REQ_QUICK_CLEAR,
+                    clearIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+        } else {
+            views.setViewVisibility(R.id.widget_tasks_nag_container, View.GONE)
+        }
+
+        // 5. Daily Anchor Pill (e.g. "Meds")
+        if (showAnchor) {
+            views.setViewVisibility(R.id.widget_anchor_pill, View.VISIBLE)
+            views.setTextViewText(R.id.widget_anchor_text, settings.dailyAnchorLabel)
+            views.setViewLayoutMargin(
+                R.id.widget_anchor_pill,
+                RemoteViews.MARGIN_START,
+                if (counts.hasAlert) 7f else 0f,
+                TypedValue.COMPLEX_UNIT_DIP
+            )
+            val anchorIntent = Intent(context, AtAGlanceWidgetProvider::class.java).apply {
+                action = AtAGlanceWidgetProvider.ACTION_CHECK_ANCHOR
+            }
+            views.setOnClickPendingIntent(
+                R.id.widget_anchor_pill,
+                PendingIntent.getBroadcast(
+                    context,
+                    REQ_CHECK_ANCHOR,
+                    anchorIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+        } else {
+            views.setViewVisibility(R.id.widget_anchor_pill, View.GONE)
+        }
+
         return views
     }
 
-    private fun resolveWeatherDrawable(weather: WeatherSnapshot): Int {
+    internal fun resolveWeatherDrawable(weather: WeatherSnapshot): Int {
         val cond = weather.conditionText.lowercase()
         val emoji = weather.iconEmoji
         return when {
@@ -379,7 +487,7 @@ object AtAGlanceWidgetRenderer {
         }
     }
 
-    private fun resolveContextDrawable(iconType: ContextIconType, weather: WeatherSnapshot?): Int =
+    internal fun resolveContextDrawable(iconType: ContextIconType, weather: WeatherSnapshot?): Int =
         when (iconType) {
             ContextIconType.CALENDAR -> R.drawable.ic_calendar_event
             ContextIconType.NOTIFICATION -> R.drawable.ic_bell

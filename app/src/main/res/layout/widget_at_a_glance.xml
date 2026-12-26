@@ -3,18 +3,19 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/transparent"
-    android:gravity="top"
+    android:background="@drawable/bg_widget_surface"
+    android:clipToOutline="true"
     android:orientation="vertical"
-    android:paddingStart="12dp"
-    android:paddingTop="4dp"
-    android:paddingEnd="10dp"
-    android:paddingBottom="4dp">
+    android:paddingStart="16dp"
+    android:paddingTop="13dp"
+    android:paddingEnd="16dp"
+    android:paddingBottom="13dp">
 
-    <!-- Row 1: Primary Headline (Weather Icon + Date/Temp) and Quick Action Circles -->
+    <!-- Zone 1: Expressive Weather & Date Hero + Material You Quick Actions -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -25,34 +26,64 @@
             android:layout_weight="1"
             android:gravity="center_vertical"
             android:orientation="horizontal"
+            android:paddingStart="0dp"
             android:paddingEnd="8dp">
 
             <ImageView
                 android:id="@+id/widget_primary_icon"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_marginEnd="6dp"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="8dp"
                 android:contentDescription="@null"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_weather_partly_cloudy" />
 
             <TextView
-                android:id="@+id/widget_primary_line"
+                android:id="@+id/widget_primary_temp"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif"
+                android:layout_marginEnd="9dp"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:letterSpacing="-0.03"
                 android:maxLines="1"
-                android:shadowColor="#99000000"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="5"
-                android:text="68° · Partly Cloudy · 72°/55°"
-                android:textColor="#FFFFFFFF"
-                android:textSize="18sp" />
+                android:text="68°"
+                android:textColor="@color/widget_text_primary"
+                android:textSize="28sp" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_primary_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="Partly Cloudy"
+                    android:textColor="@color/widget_text_primary"
+                    android:textSize="13.5sp" />
+
+                <TextView
+                    android:id="@+id/widget_primary_subtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="H 72° · L 55°"
+                    android:textColor="@color/widget_text_secondary"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
         </LinearLayout>
 
-        <!-- Right Quick Actions: Circular Frosted (+) and Gemini Live -->
+        <!-- Right Quick Actions: Material You Tonal (+) and Gemini Live -->
         <LinearLayout
             android:id="@+id/widget_actions_row"
             android:layout_width="wrap_content"
@@ -62,95 +93,129 @@
 
             <ImageButton
                 android:id="@+id/widget_quick_add_btn"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
                 android:background="@drawable/bg_frosted_action_circle"
                 android:contentDescription="@string/cd_quick_add"
-                android:padding="7dp"
+                android:padding="9dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_plus" />
 
             <ImageButton
                 android:id="@+id/widget_gemini_btn"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:layout_marginStart="6dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="8dp"
                 android:background="@drawable/bg_gemini_action_circle"
                 android:contentDescription="@string/cd_gemini_live"
-                android:padding="6dp"
+                android:padding="8dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_gemini_live" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Row 2: Contextual Priority Line + Optional Join Chip + Prev/Next Pager -->
+    <!-- Zone 2: Priority Context Card (expands gracefully to fill 4x2 vertical rhythm) -->
     <LinearLayout
         android:id="@+id/widget_context_row"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_height="0dp"
+        android:layout_marginTop="9dp"
+        android:layout_weight="1"
+        android:background="@drawable/bg_context_card"
+        android:baselineAligned="false"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:minHeight="40dp"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingTop="5dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="5dp">
 
-        <ImageView
-            android:id="@+id/widget_context_icon"
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:layout_marginEnd="6dp"
-            android:contentDescription="@null"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_calendar_event" />
+        <FrameLayout
+            android:id="@+id/widget_context_icon_badge"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginEnd="10dp"
+            android:background="@drawable/bg_context_icon_badge">
 
-        <TextView
-            android:id="@+id/widget_context_text"
+            <ImageView
+                android:id="@+id/widget_context_icon"
+                android:layout_width="17dp"
+                android:layout_height="17dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_calendar_event" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_context_text_group"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif-medium"
-            android:maxLines="1"
-            android:shadowColor="#99000000"
-            android:shadowDx="0"
-            android:shadowDy="1"
-            android:shadowRadius="5"
-            android:text="Design Sync in 12m"
-            android:textColor="#F5FFFFFF"
-            android:textSize="14sp" />
+            android:gravity="center_vertical"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_context_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="Design Sync in 12m"
+                android:textColor="@color/widget_text_primary"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/widget_context_subtext"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="Microsoft Teams"
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="11.5sp"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/widget_join_chip"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="26dp"
             android:layout_marginStart="6dp"
             android:background="@drawable/bg_join_chip"
             android:fontFamily="sans-serif-medium"
-            android:paddingStart="9dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="9dp"
-            android:paddingBottom="2dp"
+            android:gravity="center"
+            android:paddingStart="11dp"
+            android:paddingEnd="11dp"
             android:text="@string/action_join"
-            android:textColor="#FFFFFFFF"
-            android:textSize="12sp"
+            android:textColor="@color/widget_join_text"
+            android:textSize="11.5sp"
             android:visibility="gone" />
 
         <LinearLayout
             android:id="@+id/widget_pager_container"
             android:layout_width="wrap_content"
-            android:layout_height="28dp"
+            android:layout_height="26dp"
             android:layout_marginStart="6dp"
             android:background="@drawable/bg_pager_pill"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="2dp"
-            android:paddingEnd="2dp"
-            android:visibility="gone">
+            android:paddingStart="3dp"
+            android:paddingEnd="3dp"
+            android:visibility="visible">
 
             <ImageView
                 android:id="@+id/widget_prev_card_btn"
-                android:layout_width="26dp"
-                android:layout_height="26dp"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
                 android:contentDescription="@string/cd_prev_card"
-                android:padding="6dp"
+                android:padding="4dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_chevron_left" />
 
@@ -162,45 +227,47 @@
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
                 android:text="1/5"
-                android:textColor="#F2FFFFFF"
-                android:textSize="11sp" />
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="11.5sp" />
 
             <ImageView
                 android:id="@+id/widget_next_card_btn"
-                android:layout_width="26dp"
-                android:layout_height="26dp"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
                 android:contentDescription="@string/cd_next_card"
-                android:padding="6dp"
+                android:padding="4dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_chevron_right" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Row 3: 4x2 Glanceable Watch / Sleep / Steps Stat Chips -->
+    <!-- Zone 3: Full-Width Glanceable Telemetry Strip (Watch / Sleep / Steps) -->
     <LinearLayout
         android:id="@+id/widget_stats_row"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
+        android:layout_width="match_parent"
+        android:layout_height="31dp"
+        android:layout_marginTop="8dp"
+        android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <LinearLayout
             android:id="@+id/widget_chip_watch"
-            android:layout_width="wrap_content"
-            android:layout_height="24dp"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
             android:layout_marginEnd="6dp"
+            android:layout_weight="0.85"
             android:background="@drawable/bg_stat_chip"
-            android:gravity="center_vertical"
+            android:gravity="center"
             android:orientation="horizontal"
-            android:paddingStart="8dp"
-            android:paddingEnd="9dp">
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp">
 
             <ImageView
                 android:id="@+id/widget_chip_watch_icon"
-                android:layout_width="13dp"
-                android:layout_height="13dp"
-                android:layout_marginEnd="4dp"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginEnd="5dp"
                 android:contentDescription="@null"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_watch" />
@@ -209,29 +276,32 @@
                 android:id="@+id/widget_chip_watch_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="74%"
-                android:textColor="#F2FFFFFF"
-                android:textSize="11sp" />
+                android:textColor="@color/widget_text_primary"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/widget_chip_sleep"
-            android:layout_width="wrap_content"
-            android:layout_height="24dp"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
             android:layout_marginEnd="6dp"
+            android:layout_weight="1.35"
             android:background="@drawable/bg_stat_chip"
-            android:gravity="center_vertical"
+            android:gravity="center"
             android:orientation="horizontal"
-            android:paddingStart="8dp"
-            android:paddingEnd="9dp">
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp">
 
             <ImageView
                 android:id="@+id/widget_chip_sleep_icon"
-                android:layout_width="13dp"
-                android:layout_height="13dp"
-                android:layout_marginEnd="4dp"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginEnd="5dp"
                 android:contentDescription="@null"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_sleep_moon" />
@@ -242,27 +312,29 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="7h18m · 95%"
-                android:textColor="#F2FFFFFF"
-                android:textSize="11sp" />
+                android:textColor="@color/widget_text_primary"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/widget_chip_steps"
-            android:layout_width="wrap_content"
-            android:layout_height="24dp"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.85"
             android:background="@drawable/bg_stat_chip"
-            android:gravity="center_vertical"
+            android:gravity="center"
             android:orientation="horizontal"
-            android:paddingStart="8dp"
-            android:paddingEnd="9dp">
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp">
 
             <ImageView
                 android:id="@+id/widget_chip_steps_icon"
-                android:layout_width="13dp"
-                android:layout_height="13dp"
-                android:layout_marginEnd="4dp"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginEnd="5dp"
                 android:contentDescription="@null"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_steps" />
@@ -271,32 +343,36 @@
                 android:id="@+id/widget_chip_steps_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="4.6k"
-                android:textColor="#F2FFFFFF"
-                android:textSize="11sp" />
+                android:textColor="@color/widget_text_primary"
+                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Row 4: ADHD Tasks/Inbox Nag Pill + Daily Anchor Chip -->
+    <!-- Zone 4: Full-Width Bottom Action Dock (ADHD Tasks Nag + Daily Anchor) -->
     <LinearLayout
         android:id="@+id/widget_pills_row"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:layout_marginTop="8dp"
+        android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <!-- ADHD Overdue / Inbox / Due-Today Nag Pill -->
         <FrameLayout
             android:id="@+id/widget_tasks_nag_container"
-            android:layout_width="wrap_content"
-            android:layout_height="28dp"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
             android:contentDescription="@string/cd_tasks_nag"
             android:visibility="visible">
 
-            <!-- Lava Blobs Animated Background (ViewFlipper with ImageViews for RemoteViews safety) -->
+            <!-- Lava Blobs Animated Background -->
             <ViewFlipper
                 android:id="@+id/widget_lava_flipper"
                 android:layout_width="match_parent"
@@ -367,57 +443,64 @@
 
             <!-- Pill Label Content -->
             <LinearLayout
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="11dp"
-                android:paddingEnd="12dp">
+                android:paddingStart="12dp"
+                android:paddingEnd="10dp">
 
                 <ImageView
                     android:id="@+id/widget_tasks_nag_icon"
-                    android:layout_width="13dp"
-                    android:layout_height="13dp"
-                    android:layout_marginEnd="5dp"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginEnd="6dp"
                     android:contentDescription="@null"
                     android:scaleType="fitCenter"
-                    android:src="@drawable/ic_inbox_tray"
-                    android:visibility="gone" />
+                    android:src="@drawable/ic_tasks_dot"
+                    android:visibility="visible" />
 
                 <TextView
                     android:id="@+id/widget_tasks_nag_text"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_weight="1"
                     android:ellipsize="end"
                     android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:shadowColor="#55000000"
-                    android:shadowDy="1"
-                    android:shadowRadius="2"
                     android:text="3 late · 2 inbox"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="12sp" />
+                    android:textSize="12.5sp" />
+
+                <ImageView
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginStart="4dp"
+                    android:contentDescription="@null"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_chevron_right_white" />
             </LinearLayout>
         </FrameLayout>
 
-        <!-- Daily Anchor Dismissible Chip -->
+        <!-- Daily Anchor Dismissible Chip (Material You Tertiary Accent) -->
         <LinearLayout
             android:id="@+id/widget_anchor_pill"
             android:layout_width="wrap_content"
-            android:layout_height="28dp"
-            android:layout_marginStart="6dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="8dp"
             android:background="@drawable/bg_anchor_pill"
             android:contentDescription="@string/cd_daily_anchor"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="10dp"
-            android:paddingEnd="11dp"
+            android:paddingStart="11dp"
+            android:paddingEnd="13dp"
             android:visibility="visible">
 
             <ImageView
                 android:id="@+id/widget_anchor_icon"
-                android:layout_width="13dp"
-                android:layout_height="13dp"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
                 android:layout_marginEnd="5dp"
                 android:contentDescription="@null"
                 android:scaleType="fitCenter"
@@ -429,12 +512,11 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
                 android:maxLines="1"
-                android:shadowColor="#44000000"
-                android:shadowRadius="2"
                 android:text="Meds"
-                android:textColor="#F5FFFFFF"
-                android:textSize="12sp" />
+                android:textColor="@color/widget_anchor_text"
+                android:textSize="12.5sp" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
