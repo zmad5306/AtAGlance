@@ -288,4 +288,56 @@ class WidgetPriorityEngineTest {
         )
         assertTrue(afternoonCards.first { it.id == "health_steps" }.text.contains("Quick walk?"))
     }
+
+    @Test
+    fun inboxDumpsCountSeparatelyAndFormatCompactNagLabels() {
+        val today = LocalDate.of(2026, 12, 26)
+        val inboxOnly = listOf(
+            TaskItem("inbox_1", "Idea 1", dueDateIso = "", isInboxDump = true),
+            TaskItem("inbox_2", "Idea 2", dueDateIso = "2026-12-20", isInboxDump = true),
+            TaskItem("inbox_done", "Done", dueDateIso = "", completed = true, isInboxDump = true)
+        )
+        val inboxCounts = TaskSummaryCalculator.compute(inboxOnly, today)
+        assertEquals(0, inboxCounts.overdue)
+        assertEquals(0, inboxCounts.dueToday)
+        assertEquals(2, inboxCounts.inbox)
+        assertTrue(inboxCounts.hasAlert)
+        assertFalse(TaskSummaryCalculator.isOverdue(inboxOnly[1], today))
+        assertEquals("2 inbox", TaskSummaryCalculator.formatCompactNagLabel(inboxCounts))
+
+        val mixed = inboxOnly + listOf(
+            TaskItem("late_1", "Late", dueDateIso = "2026-12-24"),
+            TaskItem("today_1", "Today", dueDateIso = "2026-12-26")
+        )
+        val mixedCounts = TaskSummaryCalculator.compute(mixed, today)
+        assertEquals("1 late · 2 inbox", TaskSummaryCalculator.formatCompactNagLabel(mixedCounts))
+    }
+
+    @Test
+    fun compactFormattersAndIconResolverProduceClean4x2Values() {
+        assertEquals("4.6k", StepFormatter.formatCompact(4620))
+        assertEquals("850", StepFormatter.formatCompact(850))
+        assertEquals("0", StepFormatter.formatCompact(-15))
+
+        val normalSleep = SleepQualitySummary(totalSleepMinutes = 438, avgSpO2Pct = 95, minSpO2Pct = 91)
+        assertEquals("7h18m · 95%", SleepCardFormatter.formatCompactChip(normalSleep))
+
+        val dipSleep = SleepQualitySummary(totalSleepMinutes = 360, avgSpO2Pct = 92, minSpO2Pct = 88)
+        assertEquals("6h · 88%", SleepCardFormatter.formatCompactChip(dipSleep))
+
+        val weather = WeatherSnapshot(temperatureF = 68, highF = 72, lowF = 55, conditionText = "Clear", iconEmoji = "☀️")
+        assertEquals("72°/55°", weather.displayCompactHighLow(useFahrenheit = true))
+        assertEquals("22°/12°", weather.displayCompactHighLow(useFahrenheit = false))
+
+        assertEquals(
+            com.ataglance.widget.model.ContextIconType.ALERT,
+            WidgetPriorityEngine.resolveIconType(SleepCardFormatter.formatCard(dipSleep))
+        )
+        assertEquals(
+            com.ataglance.widget.model.ContextIconType.CALENDAR,
+            WidgetPriorityEngine.resolveIconType(
+                com.ataglance.widget.model.ContextCard(id = "meeting_soon_1", badgeEmoji = "📅", text = "Sync")
+            )
+        )
+    }
 }

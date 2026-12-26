@@ -12,8 +12,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,9 +76,15 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ataglance.widget.data.WidgetStateStore
 import com.ataglance.widget.data.health.HealthConnectRepository
+import com.ataglance.widget.data.tasks.GoogleTasksAuthManager
+import com.ataglance.widget.data.tasks.GoogleTasksRepository
+import com.ataglance.widget.data.tasks.GoogleTasksSignInAttempt
 import com.ataglance.widget.domain.DailyAnchorLogic
+import com.ataglance.widget.domain.SleepCardFormatter
+import com.ataglance.widget.domain.StepFormatter
 import com.ataglance.widget.domain.TaskSummaryCalculator
 import com.ataglance.widget.domain.WidgetPriorityEngine
+import com.ataglance.widget.model.BluetoothDeviceKind
 import com.ataglance.widget.model.NagStyle
 import com.ataglance.widget.model.PlacementMode
 import com.ataglance.widget.model.SleepQualitySummary
@@ -123,11 +131,15 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val healthRepo = remember { HealthConnectRepository(context) }
+    val googleAuthManager = remember { GoogleTasksAuthManager(context) }
+    val googleTasksRepo = remember { GoogleTasksRepository(context) }
 
     val settings by store.settingsFlow.collectAsState(initial = WidgetSettings())
     val snapshot by store.snapshotFlow.collectAsState(initial = WidgetSnapshot())
     var permissionTick by remember { mutableIntStateOf(0) }
     var hasHealthConnect by remember { mutableStateOf(false) }
+    var googleAuthBusy by remember { mutableStateOf(false) }
+    var googleAuthMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(permissionTick) {
         hasHealthConnect = healthRepo.hasAnyReadPermissions()
@@ -162,6 +174,43 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
     ) {
         permissionTick++
         WidgetRefreshScheduler.triggerImmediate(context)
+    }
+
+    suspend fun finishGoogleSignIn(accessToken: String) {
+        val updated = store.updateSettings { it.copy(googleTasksSignedIn = true) }
+        val remoteTasks = googleTasksRepo.fetchRemoteTasks(updated, tokenOverride = accessToken)
+        if (remoteTasks != null) {
+            store.updateSnapshot { snap ->
+                val localKeep = snap.tasks.filter {
+                    (!it.syncedWithGoogle || it.isInboxDump) && !it.id.startsWith("demo_")
+                }
+                snap.copy(
+                    tasks = localKeep + remoteTasks,
+                    lastUpdatedEpochMs = System.currentTimeMillis()
+                )
+            }
+            googleAuthMessage = "Connected · synced ${remoteTasks.size} Google Tasks"
+        } else {
+            googleAuthMessage = "Connected to Google Tasks"
+        }
+        AtAGlanceWidgetRenderer.updateAllWidgets(context)
+    }
+
+    val googleAuthLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        scope.launch {
+            googleAuthBusy = true
+            try {
+                googleAuthManager.extractAccessTokenFromResult(result.data)
+                    .onSuccess { token -> finishGoogleSignIn(token) }
+                    .onFailure { err ->
+                        googleAuthMessage = err.message ?: "Google sign-in canceled."
+                    }
+            } finally {
+                googleAuthBusy = false
+            }
+        }
     }
 
     val hasLocation = remember(permissionTick) {
@@ -231,6 +280,12 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
             LiveWidgetPreviewCard(
                 settings = settings,
                 snapshot = snapshot,
+                onStepCard = { delta, totalCards ->
+                    scope.launch {
+                        store.stepActiveCard(totalCards, delta)
+                        AtAGlanceWidgetRenderer.updateAllWidgets(context)
+                    }
+                },
                 onPinWidget = {
                     val manager = AppWidgetManager.getInstance(context)
                     val provider = ComponentName(context, AtAGlanceWidgetProvider::class.java)
@@ -566,24 +621,137 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                     onCheckedChange = { v -> mutateSettings { it.copy(outlookOnlyCalendarFilter = v) } }
                 )
 
-                var tasksTokenDraft by remember(settings.googleTasksBearerToken) {
-                    mutableStateOf(settings.googleTasksBearerToken)
-                }
-                OutlinedTextField(
-                    value = tasksTokenDraft,
-                    onValueChange = {
-                        tasksTokenDraft = it
-                        mutateSettings { s -> s.copy(googleTasksBearerToken = it) }
-                    },
-                    label = { Text("Google Tasks OAuth Token (optional)") },
-                    supportingText = {
-                        Text("Leave empty for fast on-device ADHD tasks; paste a Google Tasks Bearer token to sync with Google Tasks.")
-                    },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "Google Tasks Sync",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                if (settings.googleTasksSignedIn) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = settings.googleTasksAccountEmail.ifBlank { "Signed in with Google" },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                googleAuthMessage = "Signed out of Google Tasks"
+                                mutateSettings {
+                                    it.copy(
+                                        googleTasksSignedIn = false,
+                                        googleTasksAccountEmail = ""
+                                    )
+                                }
+                            }
+                        ) {
+                            Text("Sign out")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            WidgetRefreshScheduler.triggerImmediate(context)
+                            Toast.makeText(context, "Syncing Google Tasks...", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text("Sync Google Tasks Now")
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                googleAuthBusy = true
+                                googleAuthMessage = null
+                                try {
+                                    when (val attempt = googleAuthManager.beginInteractiveSignIn()) {
+                                        is GoogleTasksSignInAttempt.Authorized -> {
+                                            finishGoogleSignIn(attempt.accessToken)
+                                        }
+                                        is GoogleTasksSignInAttempt.NeedsUserConsent -> {
+                                            googleAuthLauncher.launch(
+                                                IntentSenderRequest.Builder(attempt.pendingIntent.intentSender)
+                                                    .build()
+                                            )
+                                        }
+                                        is GoogleTasksSignInAttempt.Failed -> {
+                                            googleAuthMessage = attempt.message
+                                            Toast.makeText(context, attempt.message, Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                } finally {
+                                    googleAuthBusy = false
+                                }
+                            }
+                        },
+                        enabled = !googleAuthBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(if (googleAuthBusy) "Connecting to Google..." else "Sign in with Google Tasks")
+                    }
+                    Text(
+                        text = "Auto-refreshes OAuth tokens via Google Play Services. Leave disconnected to use fast on-device tasks & inbox dumps.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                googleAuthMessage?.let { statusMsg ->
+                    Text(
+                        text = statusMsg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                var showManualToken by remember(settings.googleTasksBearerToken) {
+                    mutableStateOf(settings.googleTasksBearerToken.isNotBlank())
+                }
+                TextButton(
+                    onClick = { showManualToken = !showManualToken }
+                ) {
+                    Text(if (showManualToken) "Hide manual OAuth token" else "Advanced: Manual OAuth Bearer token")
+                }
+
+                if (showManualToken) {
+                    var tasksTokenDraft by remember(settings.googleTasksBearerToken) {
+                        mutableStateOf(settings.googleTasksBearerToken)
+                    }
+                    OutlinedTextField(
+                        value = tasksTokenDraft,
+                        onValueChange = {
+                            tasksTokenDraft = it
+                            mutateSettings { s -> s.copy(googleTasksBearerToken = it) }
+                        },
+                        label = { Text("Google Tasks Bearer Token (optional)") },
+                        supportingText = {
+                            Text("Optional override for testing without Play Services OAuth.")
+                        },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -727,6 +895,7 @@ private fun MetricTile(
 private fun LiveWidgetPreviewCard(
     settings: WidgetSettings,
     snapshot: WidgetSnapshot,
+    onStepCard: (delta: Int, totalCards: Int) -> Unit,
     onPinWidget: () -> Unit,
     onTestQuickAdd: () -> Unit,
     onTestQuickClear: () -> Unit,
@@ -737,9 +906,16 @@ private fun LiveWidgetPreviewCard(
     val cards = remember(snapshot, settings) {
         WidgetPriorityEngine.buildCards(snapshot, settings, System.currentTimeMillis())
     }
-    val (activeCard, _) = WidgetPriorityEngine.selectActiveCard(cards, snapshot.activeCardIndex)
+    val (activeCard, activeIdx) = WidgetPriorityEngine.selectActiveCard(cards, snapshot.activeCardIndex)
     val counts = remember(snapshot) { TaskSummaryCalculator.compute(snapshot.tasks, today) }
     val showAnchor = DailyAnchorLogic.shouldShow(settings, today, LocalTime.now())
+    val validWatch = remember(snapshot) {
+        snapshot.bluetoothDevices.firstOrNull {
+            it.kind == BluetoothDeviceKind.WATCH && it.batteryPercent in 0..100
+        }
+    }
+    val sleep = if (settings.showMorningSleepCard) snapshot.sleepSummary else null
+    val steps = if (settings.showStepsCard) snapshot.stepProgress else null
 
     Card(
         shape = RoundedCornerShape(26.dp),
@@ -771,110 +947,43 @@ private fun LiveWidgetPreviewCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    val weather = snapshot.weather
-                    val primaryText = when (settings.placementMode) {
-                        PlacementMode.TOP_ROW -> {
-                            val d = today.format(dateFormatter)
-                            if (weather != null) "$d  ·  ${weather.iconEmoji} ${weather.displayTemp(settings.useFahrenheit)}" else d
-                        }
-                        PlacementMode.BELOW_PIXEL_DATE -> {
-                            if (weather != null) {
-                                "${weather.iconEmoji} ${weather.displayTemp(settings.useFahrenheit)}  ·  ${weather.conditionText}"
-                            } else {
-                                "AtAGlance Ready"
-                            }
-                        }
+                val weather = snapshot.weather
+                val compactHiLo = weather?.displayCompactHighLow(settings.useFahrenheit)
+                val primaryText = when (settings.placementMode) {
+                    PlacementMode.TOP_ROW -> {
+                        val d = today.format(dateFormatter)
+                        if (weather != null) "$d · ${weather.iconEmoji} ${weather.displayTemp(settings.useFahrenheit)}" else d
                     }
-
-                    Text(
-                        text = primaryText,
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Normal
-                    )
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "${activeCard.badgeEmoji} ${activeCard.text}",
-                            color = Color.White.copy(alpha = 0.94f),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
-                        )
-                        if (activeCard.actionLabel != null) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = Color.White.copy(alpha = 0.24f)
-                            ) {
-                                Text(
-                                    text = "${activeCard.actionLabel} ↗",
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                )
+                    PlacementMode.BELOW_PIXEL_DATE -> {
+                        if (weather != null) {
+                            buildString {
+                                append("${weather.iconEmoji} ${weather.displayTemp(settings.useFahrenheit)} · ${weather.conditionText}")
+                                if (compactHiLo != null) append(" · $compactHiLo")
                             }
-                        }
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (counts.hasAlert) {
-                            val parts = buildList {
-                                if (counts.overdue > 0) add("${counts.overdue} overdue")
-                                if (counts.dueToday > 0) add("${counts.dueToday} today")
-                            }
-                            val pillBrush = if (counts.overdue > 0) {
-                                Brush.horizontalGradient(
-                                    listOf(Color(0xE6F43F5E), Color(0xE6F97316), Color(0xE6F59E0B))
-                                )
-                            } else {
-                                Brush.horizontalGradient(listOf(Color(0xCCD97706), Color(0xCCB45309)))
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(pillBrush)
-                                    .padding(horizontal = 12.dp, vertical = 5.dp)
-                            ) {
-                                Text(
-                                    text = parts.joinToString(" · "),
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-
-                        if (showAnchor) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = Color.White.copy(alpha = 0.22f)
-                            ) {
-                                Text(
-                                    text = "○ ${settings.dailyAnchorLabel}",
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                            }
+                        } else {
+                            "AtAGlance Ready"
                         }
                     }
                 }
+
+                Text(
+                    text = primaryText,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f)
+                )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     if (settings.showQuickAddButton) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(34.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.22f)),
+                                .background(Color.White.copy(alpha = 0.22f))
+                                .clickable { onTestQuickAdd() },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
@@ -883,16 +992,175 @@ private fun LiveWidgetPreviewCard(
                     if (settings.showGeminiLiveButton) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(34.dp)
                                 .clip(CircleShape)
                                 .background(
                                     Brush.linearGradient(
                                         listOf(Color(0x6660A5FA), Color(0x55C084FC))
                                     )
-                                ),
+                                )
+                                .clickable { onTestGemini() },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "${activeCard.badgeEmoji} ${activeCard.text}",
+                    color = Color.White.copy(alpha = 0.94f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f)
+                )
+                if (activeCard.actionLabel != null) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.White.copy(alpha = 0.24f)
+                    ) {
+                        Text(
+                            text = "${activeCard.actionLabel} ↗",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                if (cards.size > 1) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0x5C141821)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "‹",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier
+                                    .clickable { onStepCard(-1, cards.size) }
+                                    .padding(horizontal = 3.dp)
+                            )
+                            Text(
+                                text = "${activeIdx + 1}/${cards.size}",
+                                color = Color.White.copy(alpha = 0.92f),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Text(
+                                text = "›",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier
+                                    .clickable { onStepCard(1, cards.size) }
+                                    .padding(horizontal = 3.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (validWatch != null || sleep != null || steps != null) {
+                Spacer(modifier = Modifier.height(7.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (validWatch != null) {
+                        val isLow = validWatch.batteryPercent <= settings.watchLowBatteryThreshold
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isLow) Color(0x99C2410C) else Color(0x52141821)
+                        ) {
+                            Text(
+                                text = "⌚ ${validWatch.batteryPercent}%",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    if (sleep != null) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (sleep.hasLowSpO2Dip) Color(0x99C2410C) else Color(0x52141821)
+                        ) {
+                            Text(
+                                text = "${if (sleep.hasLowSpO2Dip) "⚠" else "🌙"} ${SleepCardFormatter.formatCompactChip(sleep)}",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    if (steps != null) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0x52141821)
+                        ) {
+                            Text(
+                                text = "👟 ${StepFormatter.formatCompact(steps.stepsToday)}",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (counts.hasAlert || showAnchor) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (counts.hasAlert) {
+                        val pillBrush = if (counts.overdue > 0) {
+                            Brush.horizontalGradient(
+                                listOf(Color(0xE6F43F5E), Color(0xE6F97316), Color(0xE6F59E0B))
+                            )
+                        } else {
+                            Brush.horizontalGradient(listOf(Color(0xCCD97706), Color(0xCCB45309)))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(pillBrush)
+                                .clickable { onTestQuickClear() }
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = TaskSummaryCalculator.formatCompactNagLabel(counts),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    if (showAnchor) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color.White.copy(alpha = 0.22f)
+                        ) {
+                            Text(
+                                text = "○ ${settings.dailyAnchorLabel}",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
                         }
                     }
                 }

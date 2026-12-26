@@ -42,24 +42,11 @@ class AtAGlanceWidgetProvider : AppWidgetProvider() {
             ACTION_LAUNCH_GEMINI_LIVE -> {
                 GeminiLiveLauncher.launch(context)
             }
-            ACTION_CYCLE_CARD -> {
-                val pendingResult = goAsync()
-                CoroutineScope(Dispatchers.IO).launch {
-                    try {
-                        val store = WidgetStateStore(context)
-                        val settings = store.getSettings()
-                        val snapshot = store.getSnapshot()
-                        val cards = WidgetPriorityEngine.buildCards(
-                            snapshot = snapshot,
-                            settings = settings,
-                            nowEpochMs = System.currentTimeMillis()
-                        )
-                        store.cycleActiveCard(cards.size)
-                        AtAGlanceWidgetRenderer.updateAllWidgets(context)
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
+            ACTION_CYCLE_CARD, ACTION_NEXT_CARD -> {
+                stepCard(context, delta = 1)
+            }
+            ACTION_PREV_CARD -> {
+                stepCard(context, delta = -1)
             }
             ACTION_CHECK_ANCHOR -> {
                 val pendingResult = goAsync()
@@ -79,8 +66,30 @@ class AtAGlanceWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    private fun stepCard(context: Context, delta: Int) {
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val store = WidgetStateStore(context)
+                val settings = store.getSettings()
+                val snapshot = store.getSnapshot()
+                val cards = WidgetPriorityEngine.buildCards(
+                    snapshot = snapshot,
+                    settings = settings,
+                    nowEpochMs = System.currentTimeMillis()
+                )
+                store.stepActiveCard(cards.size, delta)
+                AtAGlanceWidgetRenderer.updateAllWidgets(context)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
     companion object {
         const val ACTION_CYCLE_CARD = "com.ataglance.widget.ACTION_CYCLE_CARD"
+        const val ACTION_PREV_CARD = "com.ataglance.widget.ACTION_PREV_CARD"
+        const val ACTION_NEXT_CARD = "com.ataglance.widget.ACTION_NEXT_CARD"
         const val ACTION_CHECK_ANCHOR = "com.ataglance.widget.ACTION_CHECK_ANCHOR"
         const val ACTION_LAUNCH_GEMINI_LIVE = "com.ataglance.widget.ACTION_LAUNCH_GEMINI_LIVE"
         const val ACTION_REFRESH = "com.ataglance.widget.ACTION_REFRESH"
