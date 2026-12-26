@@ -2,8 +2,13 @@ package com.ataglance.widget.domain
 
 import com.ataglance.widget.data.weather.OpenMeteoRainResolver
 import com.ataglance.widget.model.BluetoothBatteryInfo
+import com.ataglance.widget.model.BluetoothDeviceKind
 import com.ataglance.widget.model.CalendarEventItem
+import com.ataglance.widget.model.SleepQualitySummary
+import com.ataglance.widget.model.StepProgressSnapshot
 import com.ataglance.widget.model.TaskItem
+import com.ataglance.widget.model.WatchAlertType
+import com.ataglance.widget.model.WatchStatusAlert
 import com.ataglance.widget.model.WeatherSnapshot
 import com.ataglance.widget.model.WidgetSettings
 import com.ataglance.widget.model.WidgetSnapshot
@@ -12,6 +17,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneOffset
@@ -103,9 +109,17 @@ class WidgetPriorityEngineTest {
                 endEpochMs = now + 42 * 60_000L,
                 joinUrl = "https://teams.microsoft.com/l/meetup-join/xyz"
             ),
-            bluetoothDevice = BluetoothBatteryInfo(
-                deviceName = "Pixel Buds Pro",
-                batteryPercent = 82
+            bluetoothDevices = listOf(
+                BluetoothBatteryInfo(
+                    deviceName = "Pixel Watch",
+                    batteryPercent = 74,
+                    kind = BluetoothDeviceKind.WATCH
+                ),
+                BluetoothBatteryInfo(
+                    deviceName = "Pixel Buds Pro",
+                    batteryPercent = 82,
+                    kind = BluetoothDeviceKind.AUDIO
+                )
             )
         )
 
@@ -120,7 +134,8 @@ class WidgetPriorityEngineTest {
         assertTrue(cards[0].text.contains("Design Sync in 12m"))
         assertEquals("Join", cards[0].actionLabel)
         assertTrue(cards[1].text.contains("Rain in ~20m"))
-        assertTrue(cards[2].text.contains("Pixel Buds Pro · 82%"))
+        assertEquals("⌚", cards[2].badgeEmoji)
+        assertEquals("74% · 🎧 82%", cards[2].text)
         assertTrue(cards[3].text.contains("Cloudy"))
 
         val (cycled, idx) = WidgetPriorityEngine.selectActiveCard(cards, 5)
@@ -165,5 +180,67 @@ class WidgetPriorityEngineTest {
 
         assertEquals(0, mins)
         assertTrue(prob >= 80)
+    }
+
+    @Test
+    fun sleepApneaLowSpO2DipIsFlaggedUrgentAndVisibleLonger() {
+        val wakeMs = Instant.parse("2026-12-25T07:00:00Z").toEpochMilli()
+        val sevenHoursLater = Instant.parse("2026-12-25T14:00:00Z").toEpochMilli()
+
+        val dipSleep = SleepQualitySummary(
+            totalSleepMinutes = 400, // 6h 40m
+            awakeMinutes = 35,
+            awakeCount = 4,
+            avgSpO2Pct = 92,
+            minSpO2Pct = 88,
+            wakeEpochMs = wakeMs
+        )
+        assertTrue(dipSleep.hasLowSpO2Dip)
+        assertEquals("Low SpO2 dip", dipSleep.qualityLabel)
+
+        val cards = WidgetPriorityEngine.buildCards(
+            snapshot = WidgetSnapshot(sleepSummary = dipSleep),
+            settings = WidgetSettings(sleepRecapHoursAfterWake = 4),
+            nowEpochMs = sevenHoursLater,
+            zoneId = ZoneOffset.UTC
+        )
+
+        val sleepCard = cards.first { it.id == "sleep_recap" }
+        assertEquals("⚠️", sleepCard.badgeEmoji)
+        assertTrue(sleepCard.isUrgent)
+        assertTrue(sleepCard.text.contains("Low SpO2 88%"))
+    }
+
+    @Test
+    fun watchChargedLowBatteryAndAfternoonStepNudgeSurfaceCorrectly() {
+        val afternoonMs = Instant.parse("2026-12-25T15:30:00Z").toEpochMilli()
+        val snapshot = WidgetSnapshot(
+            watchAlert = WatchStatusAlert(
+                type = WatchAlertType.CHARGED_PUT_BACK_ON,
+                deviceName = "Pixel Watch",
+                message = "Watch 100% · Put it back on",
+                postedAtEpochMs = afternoonMs - 10 * 60_000L
+            ),
+            bluetoothDevices = listOf(
+                BluetoothBatteryInfo("Pixel Watch", 18, BluetoothDeviceKind.WATCH)
+            ),
+            stepProgress = StepProgressSnapshot(
+                stepsToday = 2400,
+                goalSteps = 8000,
+                updatedAtEpochMs = afternoonMs
+            )
+        )
+
+        val cards = WidgetPriorityEngine.buildCards(
+            snapshot = snapshot,
+            settings = WidgetSettings(watchLowBatteryThreshold = 25),
+            nowEpochMs = afternoonMs,
+            zoneId = ZoneOffset.UTC
+        )
+
+        assertTrue(cards.any { it.id == "watch_alert_CHARGED_PUT_BACK_ON" && it.text.contains("Put it back on") })
+        assertTrue(cards.any { it.id == "watch_low_battery" && it.text.contains("18% · Charge soon") })
+        val stepCard = cards.first { it.id == "health_steps" }
+        assertTrue(stepCard.text.contains("Quick walk?"))
     }
 }

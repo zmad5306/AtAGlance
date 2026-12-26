@@ -22,6 +22,19 @@ enum class WeatherProviderType {
 }
 
 @Serializable
+enum class BluetoothDeviceKind {
+    WATCH,
+    AUDIO,
+    OTHER
+}
+
+@Serializable
+enum class WatchAlertType {
+    CHARGED_PUT_BACK_ON,
+    DISCONNECTED_LEFT_BEHIND
+}
+
+@Serializable
 data class WidgetSettings(
     val placementMode: PlacementMode = PlacementMode.BELOW_PIXEL_DATE,
     val nagStyle: NagStyle = NagStyle.LAVA_BLOBS,
@@ -40,6 +53,12 @@ data class WidgetSettings(
     val dailyAnchorStartHour: Int = 6,
     val dailyAnchorEndHour: Int = 22,
     val dailyAnchorCompletedDate: String = "",
+    val watchLowBatteryThreshold: Int = 25,
+    val showWatchDisconnectedAlert: Boolean = true,
+    val showMorningSleepCard: Boolean = true,
+    val sleepRecapHoursAfterWake: Int = 4,
+    val showStepsCard: Boolean = true,
+    val dailyStepGoal: Int = 8000,
     val demoModeEnabled: Boolean = true
 )
 
@@ -104,6 +123,59 @@ data class TaskCounts(
 data class BluetoothBatteryInfo(
     val deviceName: String,
     val batteryPercent: Int,
+    val kind: BluetoothDeviceKind = BluetoothDeviceKind.AUDIO,
+    val updatedAtEpochMs: Long = 0L
+)
+
+@Serializable
+data class WatchStatusAlert(
+    val type: WatchAlertType,
+    val deviceName: String,
+    val message: String,
+    val postedAtEpochMs: Long
+)
+
+/**
+ * Overnight sleep summary sourced from Health Connect (Pixel Watch / Fitbit),
+ * highlighting sleep apnea-relevant metrics: duration, awakenings, SpO2 dips, and breathing rate.
+ */
+@Serializable
+data class SleepQualitySummary(
+    val totalSleepMinutes: Int,
+    val awakeMinutes: Int = 0,
+    val remMinutes: Int = 0,
+    val deepMinutes: Int = 0,
+    val awakeCount: Int = 0,
+    val avgSpO2Pct: Int? = null,
+    val minSpO2Pct: Int? = null,
+    val avgRespiratoryRate: Double? = null,
+    val wakeEpochMs: Long = 0L
+) {
+    val hasLowSpO2Dip: Boolean
+        get() = (minSpO2Pct != null && minSpO2Pct < 90) || (avgSpO2Pct != null && avgSpO2Pct < 93)
+
+    val isFragmentedOrShort: Boolean
+        get() = totalSleepMinutes < 360 || awakeMinutes >= 45 || awakeCount >= 5
+
+    val qualityLabel: String
+        get() = when {
+            hasLowSpO2Dip -> "Low SpO2 dip"
+            isFragmentedOrShort -> "Restless night"
+            totalSleepMinutes >= 420 -> "Restful"
+            else -> "Fair"
+        }
+
+    fun formattedDuration(): String {
+        val h = totalSleepMinutes / 60
+        val m = totalSleepMinutes % 60
+        return if (h > 0) "${h}h ${m}m" else "${m}m"
+    }
+}
+
+@Serializable
+data class StepProgressSnapshot(
+    val stepsToday: Int,
+    val goalSteps: Int = 8000,
     val updatedAtEpochMs: Long = 0L
 )
 
@@ -121,7 +193,10 @@ data class WidgetSnapshot(
     val weather: WeatherSnapshot? = null,
     val nextEvent: CalendarEventItem? = null,
     val activeOutlookNotification: OutlookNotificationAlert? = null,
-    val bluetoothDevice: BluetoothBatteryInfo? = null,
+    val bluetoothDevices: List<BluetoothBatteryInfo> = emptyList(),
+    val watchAlert: WatchStatusAlert? = null,
+    val sleepSummary: SleepQualitySummary? = null,
+    val stepProgress: StepProgressSnapshot? = null,
     val tasks: List<TaskItem> = emptyList(),
     val activeCardIndex: Int = 0,
     val lastUpdatedEpochMs: Long = 0L

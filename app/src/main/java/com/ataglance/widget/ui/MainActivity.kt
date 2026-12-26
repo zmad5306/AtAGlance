@@ -68,15 +68,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ataglance.widget.data.WidgetStateStore
+import com.ataglance.widget.data.health.HealthConnectRepository
 import com.ataglance.widget.domain.DailyAnchorLogic
 import com.ataglance.widget.domain.TaskSummaryCalculator
 import com.ataglance.widget.domain.WidgetPriorityEngine
 import com.ataglance.widget.model.NagStyle
 import com.ataglance.widget.model.PlacementMode
+import com.ataglance.widget.model.SleepQualitySummary
 import com.ataglance.widget.model.WeatherProviderType
 import com.ataglance.widget.model.WidgetSettings
 import com.ataglance.widget.model.WidgetSnapshot
@@ -97,7 +100,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val store = WidgetStateStore(applicationContext)
 
-        // If launched as AppWidget configuration, mark OK so launcher keeps the widget
         val appWidgetId = intent?.getIntExtra(
             AppWidgetManager.EXTRA_APPWIDGET_ID,
             AppWidgetManager.INVALID_APPWIDGET_ID
@@ -120,10 +122,16 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+    val healthRepo = remember { HealthConnectRepository(context) }
 
     val settings by store.settingsFlow.collectAsState(initial = WidgetSettings())
     val snapshot by store.snapshotFlow.collectAsState(initial = WidgetSnapshot())
     var permissionTick by remember { mutableIntStateOf(0) }
+    var hasHealthConnect by remember { mutableStateOf(false) }
+
+    LaunchedEffect(permissionTick) {
+        hasHealthConnect = healthRepo.hasAnyReadPermissions()
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -144,6 +152,13 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        permissionTick++
+        WidgetRefreshScheduler.triggerImmediate(context)
+    }
+
+    val healthPermissionLauncher = rememberLauncherForActivityResult(
+        PermissionController.createRequestPermissionResultContract()
     ) {
         permissionTick++
         WidgetRefreshScheduler.triggerImmediate(context)
@@ -183,7 +198,7 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                     Column {
                         Text("AtAGlance", fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = "Pixel-seamless ADHD & calendar widget",
+                            text = "Pixel-seamless ADHD, Watch & Sleep widget",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -240,11 +255,16 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                 }
             )
 
-            // 2. Preview / Demo Mode Toggle
+            // 2. Last Night's Sleep Quality (Sleep Apnea Awareness Card)
+            snapshot.sleepSummary?.let { sleep ->
+                SleepQualityDetailCard(sleep = sleep)
+            }
+
+            // 3. Preview / Demo Mode Toggle
             SectionCard(title = "Mode") {
                 SettingToggleRow(
                     title = "Preview Demo Data",
-                    subtitle = "Shows realistic weather, Outlook sync, Bluetooth buds, and overdue tasks until you turn it off for live data.",
+                    subtitle = "Shows sample weather, Outlook sync, Pixel Watch + Buds battery, overnight sleep/SpO2, and overdue tasks until you flip this off for live data.",
                     checked = settings.demoModeEnabled,
                     onCheckedChange = { enabled ->
                         scope.launch {
@@ -260,7 +280,64 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                 )
             }
 
-            // 3. Pixel Launcher Placement & ADHD Nag Style
+            // 4. Pixel Watch & Sleep Quality Settings
+            SectionCard(title = "Pixel Watch, Sleep Quality & Steps") {
+                SettingToggleRow(
+                    title = "Morning Sleep & SpO2 Recap",
+                    subtitle = "Shows overnight duration, awakenings, and SpO2 dips (< 90%) synced from Pixel Watch via Health Connect.",
+                    checked = settings.showMorningSleepCard,
+                    onCheckedChange = { v -> mutateSettings { it.copy(showMorningSleepCard = v) } }
+                )
+
+                SettingToggleRow(
+                    title = "\"Left Watch Behind?\" Alert",
+                    subtitle = "Briefly alerts on the widget if your Pixel Watch disconnects unexpectedly.",
+                    checked = settings.showWatchDisconnectedAlert,
+                    onCheckedChange = { v -> mutateSettings { it.copy(showWatchDisconnectedAlert = v) } }
+                )
+
+                Text(
+                    text = "Watch Low-Battery Warning",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(15, 25, 35).forEach { threshold ->
+                        FilterChip(
+                            selected = settings.watchLowBatteryThreshold == threshold,
+                            onClick = { mutateSettings { it.copy(watchLowBatteryThreshold = threshold) } },
+                            label = { Text("$threshold%") }
+                        )
+                    }
+                }
+
+                SettingToggleRow(
+                    title = "Daily Steps & Afternoon Walk Nudge",
+                    subtitle = "Shows step progress and nudges after 2 PM if below 50% of goal.",
+                    checked = settings.showStepsCard,
+                    onCheckedChange = { v -> mutateSettings { it.copy(showStepsCard = v) } }
+                )
+
+                if (settings.showStepsCard) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(6000 to "6k goal", 8000 to "8k goal", 10000 to "10k goal").forEach { (goal, label) ->
+                            FilterChip(
+                                selected = settings.dailyStepGoal == goal,
+                                onClick = { mutateSettings { it.copy(dailyStepGoal = goal) } },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 5. Pixel Launcher Placement & ADHD Nag Style
             SectionCard(title = "Pixel Fit & ADHD Nag") {
                 Text(
                     text = "Launcher Placement",
@@ -333,7 +410,7 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                 )
             }
 
-            // 4. Daily Anchor Pill
+            // 6. Daily Anchor Pill
             SectionCard(title = "Daily Anchor Pill") {
                 SettingToggleRow(
                     title = "Show Daily Anchor",
@@ -351,7 +428,7 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                         anchorDraft = it
                         mutateSettings { s -> s.copy(dailyAnchorLabel = it) }
                     },
-                    label = { Text("Anchor label (e.g. Meds, Hydrate)") },
+                    label = { Text("Anchor label (e.g. Meds, CPAP clean, Hydrate)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp)
@@ -381,13 +458,35 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                 }
             }
 
-            // 5. Permissions & Live Data Sources
+            // 7. Permissions & Live Data Sources
             SectionCard(title = "Permissions & Device Access") {
                 PermissionRow(
-                    title = "Location (Weather)",
-                    granted = hasLocation,
+                    title = "Health Connect (Sleep, SpO2 & Steps)",
+                    granted = hasHealthConnect,
                     onRequest = {
-                        permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION))
+                        if (healthRepo.isAvailable()) {
+                            healthPermissionLauncher.launch(HealthConnectRepository.REQUIRED_PERMISSIONS)
+                        } else {
+                            Toast.makeText(
+                                context,
+                                "Health Connect is not available on this device",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                )
+                PermissionRow(
+                    title = "Bluetooth (Pixel Watch & Buds Battery)",
+                    granted = hasBluetooth,
+                    onRequest = {
+                        permissionLauncher.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT))
+                    }
+                )
+                PermissionRow(
+                    title = "Notification Mirror (Outlook + Watch Charged)",
+                    granted = hasNotificationMirror,
+                    onRequest = {
+                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     }
                 )
                 PermissionRow(
@@ -398,22 +497,15 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                     }
                 )
                 PermissionRow(
-                    title = "Bluetooth Earbuds Battery",
-                    granted = hasBluetooth,
+                    title = "Location (Weather)",
+                    granted = hasLocation,
                     onRequest = {
-                        permissionLauncher.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT))
-                    }
-                )
-                PermissionRow(
-                    title = "Outlook Notification Mirror (MDM fallback)",
-                    granted = hasNotificationMirror,
-                    onRequest = {
-                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION))
                     }
                 )
             }
 
-            // 6. Weather, Outlook & Google Tasks API Configuration
+            // 8. Weather, Outlook & Google Tasks API Configuration
             SectionCard(title = "Weather, Outlook & Google Tasks") {
                 Text(
                     text = "Weather Source",
@@ -472,7 +564,7 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
                     },
                     label = { Text("Google Tasks OAuth Token (optional)") },
                     supportingText = {
-                        Text("Leave empty to use fast on-device ADHD tasks; paste a Google Tasks Bearer token to sync with Google Tasks.")
+                        Text("Leave empty for fast on-device ADHD tasks; paste a Google Tasks Bearer token to sync with Google Tasks.")
                     },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
@@ -482,6 +574,138 @@ private fun AtAGlanceSettingsScreen(store: WidgetStateStore) {
             }
 
             Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun SleepQualityDetailCard(sleep: SleepQualitySummary) {
+    val badgeColor = when {
+        sleep.hasLowSpO2Dip -> Color(0xFFFF5E3A)
+        sleep.isFragmentedOrShort -> Color(0xFFD97706)
+        else -> Color(0xFF10B981)
+    }
+
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Last Night's Sleep (Pixel Watch)",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = badgeColor.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = sleep.qualityLabel,
+                        color = badgeColor,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MetricTile(
+                    label = "Asleep",
+                    value = sleep.formattedDuration(),
+                    modifier = Modifier.weight(1f)
+                )
+                MetricTile(
+                    label = "SpO2 Avg / Min",
+                    value = when {
+                        sleep.avgSpO2Pct != null && sleep.minSpO2Pct != null ->
+                            "${sleep.avgSpO2Pct}% / ${sleep.minSpO2Pct}%"
+                        sleep.avgSpO2Pct != null -> "${sleep.avgSpO2Pct}%"
+                        else -> "—"
+                    },
+                    highlightWarning = sleep.hasLowSpO2Dip,
+                    modifier = Modifier.weight(1f)
+                )
+                MetricTile(
+                    label = "Awake",
+                    value = "${sleep.awakeMinutes}m (${sleep.awakeCount}x)",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MetricTile(
+                    label = "Deep",
+                    value = "${sleep.deepMinutes}m",
+                    modifier = Modifier.weight(1f)
+                )
+                MetricTile(
+                    label = "REM",
+                    value = "${sleep.remMinutes}m",
+                    modifier = Modifier.weight(1f)
+                )
+                MetricTile(
+                    label = "Breathing",
+                    value = sleep.avgRespiratoryRate?.let { "$it br/m" } ?: "—",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Text(
+                text = "Synced via Health Connect (make sure Fitbit → Health Connect sync is enabled). Wellness summary only, not a medical device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetricTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    highlightWarning: Boolean = false
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = if (highlightWarning) {
+            Color(0xFFFF5E3A).copy(alpha = 0.14f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        }
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (highlightWarning) Color(0xFFFF5E3A) else MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }

@@ -3,6 +3,7 @@ package com.ataglance.widget.data.bluetooth
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
@@ -13,6 +14,9 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import com.ataglance.widget.data.WidgetStateStore
 import com.ataglance.widget.model.BluetoothBatteryInfo
+import com.ataglance.widget.model.BluetoothDeviceKind
+import com.ataglance.widget.model.WatchAlertType
+import com.ataglance.widget.model.WatchStatusAlert
 import com.ataglance.widget.widget.AtAGlanceWidgetRenderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,26 +25,38 @@ import kotlinx.coroutines.launch
 class BluetoothBatteryRepository(private val context: Context) {
 
     @SuppressLint("MissingPermission")
-    fun readConnectedDeviceBattery(): BluetoothBatteryInfo? {
-        if (!hasBluetoothPermission()) return null
+    fun readConnectedDevices(): List<BluetoothBatteryInfo> {
+        if (!hasBluetoothPermission()) return emptyList()
         val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-        val adapter: BluetoothAdapter = manager?.adapter ?: return null
-        if (!adapter.isEnabled) return null
+        val adapter: BluetoothAdapter = manager?.adapter ?: return emptyList()
+        if (!adapter.isEnabled) return emptyList()
 
-        val bonded = runCatching { adapter.bondedDevices }.getOrNull() ?: return null
+        val bonded = runCatching { adapter.bondedDevices }.getOrNull() ?: return emptyList()
+        val connected = mutableListOf<BluetoothBatteryInfo>()
+        val now = System.currentTimeMillis()
+
         for (device in bonded) {
-            if (isConnected(device)) {
-                val battery = readBatteryLevel(device)
-                if (battery in 0..100) {
-                    return BluetoothBatteryInfo(
-                        deviceName = device.name?.takeIf { it.isNotBlank() } ?: "Bluetooth Audio",
-                        batteryPercent = battery,
-                        updatedAtEpochMs = System.currentTimeMillis()
-                    )
-                }
+            if (!isConnected(device)) continue
+            val battery = readBatteryLevel(device)
+            if (battery !in 0..100) continue
+            val name = device.name?.takeIf { it.isNotBlank() } ?: "Bluetooth Device"
+            val majorClass = runCatching { device.bluetoothClass?.majorDeviceClass }.getOrNull()
+            connected += BluetoothBatteryInfo(
+                deviceName = name,
+                batteryPercent = battery,
+                kind = classifyDevice(name, majorClass),
+                updatedAtEpochMs = now
+            )
+        }
+
+        // Watches first, then audio devices, then others
+        return connected.sortedBy {
+            when (it.kind) {
+                BluetoothDeviceKind.WATCH -> 0
+                BluetoothDeviceKind.AUDIO -> 1
+                BluetoothDeviceKind.OTHER -> 2
             }
         }
-        return null
     }
 
     private fun hasBluetoothPermission(): Boolean {
@@ -63,6 +79,34 @@ class BluetoothBatteryRepository(private val context: Context) {
             (method.invoke(device) as? Int) ?: -1
         }.getOrDefault(-1)
     }
+
+    companion object {
+        fun classifyDevice(name: String, majorDeviceClass: Int?): BluetoothDeviceKind {
+            val lower = name.lowercase()
+            if (
+                majorDeviceClass == BluetoothClass.Device.Major.WEARABLE ||
+                lower.contains("watch") ||
+                lower.contains("fitbit") ||
+                lower.contains("garmin") ||
+                lower.contains("wear")
+            ) {
+                return BluetoothDeviceKind.WATCH
+            }
+            if (
+                majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO ||
+                lower.contains("buds") ||
+                lower.contains("pods") ||
+                lower.contains("headphone") ||
+                lower.contains("earbud") ||
+                lower.contains("bose") ||
+                lower.contains("sony") ||
+                lower.contains("jabra")
+            ) {
+                return BluetoothDeviceKind.AUDIO
+            }
+            return BluetoothDeviceKind.OTHER
+        }
+    }
 }
 
 class BluetoothStateReceiver : BroadcastReceiver() {
@@ -75,32 +119,55 @@ class BluetoothStateReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val store = WidgetStateStore(context)
+                val settings = store.getSettings()
                 val repo = BluetoothBatteryRepository(context)
+                val hasPerm = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.BLUETOOTH_CONNECT
+                ) == PackageManager.PERMISSION_GRANTED
+                val device = getBluetoothDevice(intent)
+                val deviceName = if (hasPerm) device?.name.orEmpty() else ""
+                val majorClass = if (hasPerm) runCatching { device?.bluetoothClass?.majorDeviceClass }.getOrNull() else null
+                val kind = BluetoothBatteryRepository.classifyDevice(deviceName, majorClass)
+
+                val connectedList = repo.readConnectedDevices().toMutableList()
+
                 when (action) {
                     BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
-                        store.saveBluetoothDevice(repo.readConnectedDeviceBattery())
-                    }
-                    ACTION_BATTERY_LEVEL_CHANGED -> {
-                        val device = getBluetoothDevice(intent)
-                        val level = intent.getIntExtra(EXTRA_BATTERY_LEVEL, -1)
-                        val hasPerm = ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.BLUETOOTH_CONNECT
-                        ) == PackageManager.PERMISSION_GRANTED
-                        if (device != null && level in 0..100 && hasPerm) {
-                            store.saveBluetoothDevice(
-                                BluetoothBatteryInfo(
-                                    deviceName = device.name?.takeIf { it.isNotBlank() } ?: "Bluetooth Audio",
-                                    batteryPercent = level,
-                                    updatedAtEpochMs = System.currentTimeMillis()
+                        store.saveBluetoothDevices(connectedList)
+                        if (kind == BluetoothDeviceKind.WATCH && settings.showWatchDisconnectedAlert) {
+                            val label = deviceName.ifBlank { "Pixel Watch" }
+                            store.saveWatchAlert(
+                                WatchStatusAlert(
+                                    type = WatchAlertType.DISCONNECTED_LEFT_BEHIND,
+                                    deviceName = label,
+                                    message = "Left $label behind?",
+                                    postedAtEpochMs = System.currentTimeMillis()
                                 )
                             )
-                        } else {
-                            store.saveBluetoothDevice(repo.readConnectedDeviceBattery())
                         }
                     }
                     BluetoothDevice.ACTION_ACL_CONNECTED -> {
-                        store.saveBluetoothDevice(repo.readConnectedDeviceBattery())
+                        store.saveBluetoothDevices(connectedList)
+                        if (kind == BluetoothDeviceKind.WATCH) {
+                            // Clear any charged / left-behind alerts once the watch reconnects
+                            store.saveWatchAlert(null)
+                        }
+                    }
+                    ACTION_BATTERY_LEVEL_CHANGED -> {
+                        val level = intent.getIntExtra(EXTRA_BATTERY_LEVEL, -1)
+                        if (device != null && level in 0..100 && hasPerm) {
+                            val label = deviceName.ifBlank { "Bluetooth Device" }
+                            val updated = BluetoothBatteryInfo(
+                                deviceName = label,
+                                batteryPercent = level,
+                                kind = kind,
+                                updatedAtEpochMs = System.currentTimeMillis()
+                            )
+                            connectedList.removeAll { it.deviceName.equals(label, ignoreCase = true) }
+                            connectedList.add(0, updated)
+                        }
+                        store.saveBluetoothDevices(connectedList)
                     }
                 }
                 AtAGlanceWidgetRenderer.updateAllWidgets(context)
