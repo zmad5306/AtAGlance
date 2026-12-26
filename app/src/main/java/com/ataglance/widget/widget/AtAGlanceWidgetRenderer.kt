@@ -160,6 +160,23 @@ object AtAGlanceWidgetRenderer {
             "setBackgroundResource",
             if (activeCard.isUrgent) R.drawable.bg_context_card_urgent else R.drawable.bg_context_card
         )
+        val contextHorizPadPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            if (activeCard.isUrgent) 10f else 2f,
+            context.resources.displayMetrics
+        ).toInt()
+        val contextVertPadPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            if (activeCard.isUrgent) 6f else 4f,
+            context.resources.displayMetrics
+        ).toInt()
+        views.setViewPadding(
+            R.id.widget_context_row,
+            contextHorizPadPx,
+            contextVertPadPx,
+            contextHorizPadPx,
+            contextVertPadPx
+        )
         views.setInt(
             R.id.widget_context_icon_badge,
             "setBackgroundResource",

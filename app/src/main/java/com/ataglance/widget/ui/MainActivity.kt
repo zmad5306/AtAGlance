@@ -17,7 +17,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1064,7 +1063,7 @@ private fun LiveWidgetPreviewCard(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Subtle Pixel Home Screen Wallpaper Showcase Frame
+            // Realistic Pixel Wallpaper Showcase Frame (Frameless Wallpaper-Native Widget)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1072,41 +1071,32 @@ private fun LiveWidgetPreviewCard(
                     .background(
                         Brush.linearGradient(
                             listOf(
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                                MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
-                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.80f)
+                                Color(0xFF2B3E52),
+                                Color(0xFF3E455C),
+                                Color(0xFF222836)
                             )
                         )
                     )
-                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (settings.placementMode == PlacementMode.BELOW_PIXEL_DATE) {
                     Text(
                         text = today.format(dateFormatter),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f),
+                        color = Color.White.copy(alpha = 0.92f),
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(start = 6.dp)
+                        fontWeight = FontWeight.Normal,
+                        modifier = Modifier.padding(start = 2.dp)
                     )
                 }
 
-                // True 4x2 Pixel Material You Widget Preview
-                Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    color = colorResource(R.color.widget_surface),
-                    border = BorderStroke(0.75.dp, colorResource(R.color.widget_surface_stroke)),
-                    shadowElevation = 2.dp,
+                // Frameless 4x2 Pixel System UI Widget Preview (directly on wallpaper)
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 192.dp)
+                        .heightIn(min = 172.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 13.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
                         // Zone 1: Weather & Date Hero + Quick Actions
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1128,12 +1118,12 @@ private fun LiveWidgetPreviewCard(
                                     Text(
                                         text = weather.displayTemp(settings.useFahrenheit),
                                         color = colorResource(R.color.widget_text_primary),
-                                        fontSize = 28.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        letterSpacing = (-0.8).sp,
+                                        fontSize = 34.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        letterSpacing = (-1.0).sp,
                                         maxLines = 1
                                     )
-                                    Spacer(modifier = Modifier.size(9.dp))
+                                    Spacer(modifier = Modifier.size(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         val title = if (settings.placementMode == PlacementMode.TOP_ROW) {
                                             today.format(dateFormatter)
@@ -1272,12 +1262,15 @@ private fun LiveWidgetPreviewCard(
                             color = contextBg,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 50.dp)
+                                .heightIn(min = 42.dp)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 12.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
+                                    .padding(
+                                        horizontal = if (activeCard.isUrgent) 10.dp else 2.dp,
+                                        vertical = if (activeCard.isUrgent) 6.dp else 4.dp
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
@@ -1557,18 +1550,18 @@ private fun LiveWidgetPreviewCard(
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.padding(start = 10.dp, end = 12.dp)
+                                            modifier = Modifier.padding(start = 11.dp, end = 13.dp)
                                         ) {
                                             Image(
                                                 painter = painterResource(R.drawable.ic_anchor_circle),
                                                 contentDescription = null,
-                                                modifier = Modifier.size(13.dp)
+                                                modifier = Modifier.size(14.dp)
                                             )
                                             Spacer(modifier = Modifier.size(5.dp))
                                             Text(
                                                 text = settings.dailyAnchorLabel,
                                                 color = colorResource(R.color.widget_anchor_text),
-                                                fontSize = 12.sp,
+                                                fontSize = 12.5.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 maxLines = 1
                                             )
@@ -1577,7 +1570,6 @@ private fun LiveWidgetPreviewCard(
                                 }
                             }
                         }
-                    }
                 }
             }
 

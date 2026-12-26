@@ -4,19 +4,16 @@
     android:height="32dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- Warm Google Yellow sun peeking behind top-right -->
     <path
-        android:fillColor="#33FBBC04"
+        android:fillColor="#40FBBC04"
         android:pathData="M15.2,3.4 A5.6,5.6 0 1,1 15.19,3.4 Z" />
     <path
         android:fillColor="#FFFBBC04"
         android:pathData="M15.2,4.8 A4.2,4.2 0 1,1 15.19,4.8 Z" />
-    <!-- Soft cool-tinted cloud (legible on both light & dark Material You surfaces) -->
     <path
-        android:fillColor="#FFBBD2F6"
+        android:fillColor="#FFD7E6FD"
         android:pathData="M6.8,19.2 L16.2,19.2 C18.5,19.2 20.4,17.4 20.4,15.1 C20.4,13.0 18.8,11.3 16.7,11.0 C16.0,8.5 13.7,6.8 11.0,6.8 C8.5,6.8 6.4,8.3 5.5,10.5 C3.5,10.8 2.0,12.6 2.0,14.8 C2.0,17.2 4.1,19.2 6.8,19.2 Z" />
-    <!-- Bright upper cloud lobe highlight -->
     <path
-        android:fillColor="#FFE3EEFE"
+        android:fillColor="#FFFFFFFF"
         android:pathData="M7.2,17.4 L15.8,17.4 C17.7,17.4 19.2,16.0 19.2,14.2 C19.2,12.5 17.9,11.1 16.1,10.9 C15.5,8.7 13.5,7.2 11.1,7.2 C8.9,7.2 7.0,8.5 6.2,10.5 C4.5,10.8 3.2,12.3 3.2,14.1 C3.2,15.9 5.0,17.4 7.2,17.4 Z" />
 </vector>
