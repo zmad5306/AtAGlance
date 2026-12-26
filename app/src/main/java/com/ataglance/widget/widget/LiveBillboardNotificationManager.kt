@@ -165,6 +165,7 @@ object LiveBillboardNotificationManager {
             .setContentText(compactSummary.ifBlank { null })
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setLocalOnly(true)
             .setColorized(false)
             .setShowWhen(false)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
