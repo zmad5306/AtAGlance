@@ -14,6 +14,10 @@
 
     <queries>
         <package android:name="com.google.android.apps.weather" />
+        <package android:name="com.fitbit.FitbitMobile" />
+        <package android:name="com.google.android.apps.fitness" />
+        <package android:name="com.google.android.calendar" />
+        <package android:name="com.google.android.apps.wearables.maestro.companion" />
         <package android:name="com.google.android.apps.bard" />
         <package android:name="com.google.android.googlequicksearchbox" />
         <package android:name="com.google.android.apps.tasks" />
@@ -22,6 +26,9 @@
         <package android:name="com.google.android.apps.healthdata" />
         <package android:name="com.google.android.apps.wear.companion" />
         <package android:name="com.accuweather.android" />
+        <intent>
+            <action android:name="android.health.connect.action.HEALTH_HOME_SETTINGS" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VOICE_COMMAND" />
         </intent>

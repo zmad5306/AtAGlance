@@ -27,6 +27,7 @@ import com.ataglance.widget.ui.MainActivity
 import com.ataglance.widget.ui.QuickBrainDumpActivity
 import com.ataglance.widget.ui.QuickTaskClearActivity
 import com.ataglance.widget.util.WeatherLauncher
+import com.ataglance.widget.util.WidgetAppLaunchers
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -120,7 +121,7 @@ object AtAGlanceWidgetRenderer {
             views.setTextViewText(R.id.widget_primary_subtitle, "Tap to configure")
         }
 
-        // Tapping stat tiles opens the companion settings app
+        // Companion settings fallback (used only for empty/unconfigured card; normal access is via long-press -> Reconfigure)
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -131,13 +132,41 @@ object AtAGlanceWidgetRenderer {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Tapping the weather header opens Pixel Weather directly
+        // Native Pixel app launch PendingIntents for each domain
         val weatherPendingIntent = PendingIntent.getActivity(
             context,
             REQ_OPEN_WEATHER,
             WeatherLauncher.buildLaunchIntent(context),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val healthPendingIntent = PendingIntent.getActivity(
+            context,
+            REQ_OPEN_HEALTH,
+            WidgetAppLaunchers.buildHealthIntent(context),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val watchPendingIntent = PendingIntent.getActivity(
+            context,
+            REQ_OPEN_WATCH,
+            WidgetAppLaunchers.buildWatchIntent(context),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val audioPendingIntent = PendingIntent.getActivity(
+            context,
+            REQ_OPEN_AUDIO,
+            WidgetAppLaunchers.buildAudioDeviceIntent(context),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val calendarPendingIntent = PendingIntent.getActivity(
+            context,
+            REQ_OPEN_CALENDAR,
+            WidgetAppLaunchers.buildCalendarIntent(
+                context = context,
+                preferOutlook = settings.outlookOnlyCalendarFilter
+            ),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         views.setOnClickPendingIntent(R.id.widget_header_tap, weatherPendingIntent)
 
         // 2. Zone 2 — Priority Context Card + Prev/Next Pager
@@ -177,8 +206,9 @@ object AtAGlanceWidgetRenderer {
             if (activeCard.isUrgent) R.color.widget_text_urgent else R.color.widget_text_primary
         )
 
+        val activeIconType = WidgetPriorityEngine.resolveIconType(activeCard)
         val contextIconRes = resolveContextDrawable(
-            iconType = WidgetPriorityEngine.resolveIconType(activeCard),
+            iconType = activeIconType,
             weather = weather
         )
         views.setImageViewResource(R.id.widget_context_icon, contextIconRes)
@@ -202,6 +232,18 @@ object AtAGlanceWidgetRenderer {
             views.setViewVisibility(R.id.widget_context_subtext, View.GONE)
         }
 
+        // Tapping the context card opens the native app matching the card's topic
+        val contextTapIntent = when (activeIconType) {
+            ContextIconType.CALENDAR, ContextIconType.NOTIFICATION -> calendarPendingIntent
+            ContextIconType.RAIN, ContextIconType.WEATHER -> weatherPendingIntent
+            ContextIconType.SLEEP, ContextIconType.ALERT, ContextIconType.STEPS -> healthPendingIntent
+            ContextIconType.WATCH, ContextIconType.BATTERY_LOW -> watchPendingIntent
+            ContextIconType.EARBUDS -> audioPendingIntent
+            ContextIconType.SPARKLE -> openAppPendingIntent
+        }
+        views.setOnClickPendingIntent(R.id.widget_context_text_group, contextTapIntent)
+        views.setOnClickPendingIntent(R.id.widget_context_icon_badge, contextTapIntent)
+
         val nextIntent = Intent(context, AtAGlanceWidgetProvider::class.java).apply {
             action = AtAGlanceWidgetProvider.ACTION_NEXT_CARD
         }
@@ -211,8 +253,6 @@ object AtAGlanceWidgetRenderer {
             nextIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        views.setOnClickPendingIntent(R.id.widget_context_text_group, nextPendingIntent)
-        views.setOnClickPendingIntent(R.id.widget_context_icon_badge, nextPendingIntent)
 
         if (cards.size > 1) {
             views.setViewVisibility(R.id.widget_pager_container, View.VISIBLE)
@@ -332,7 +372,7 @@ object AtAGlanceWidgetRenderer {
                 if (showSleep || showSteps) 6f else 0f,
                 TypedValue.COMPLEX_UNIT_DIP
             )
-            views.setOnClickPendingIntent(R.id.widget_chip_watch, openAppPendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_chip_watch, watchPendingIntent)
         } else {
             views.setViewVisibility(R.id.widget_chip_watch, View.GONE)
         }
@@ -364,7 +404,7 @@ object AtAGlanceWidgetRenderer {
                 if (showSteps) 6f else 0f,
                 TypedValue.COMPLEX_UNIT_DIP
             )
-            views.setOnClickPendingIntent(R.id.widget_chip_sleep, openAppPendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_chip_sleep, healthPendingIntent)
         } else {
             views.setViewVisibility(R.id.widget_chip_sleep, View.GONE)
         }
@@ -375,7 +415,7 @@ object AtAGlanceWidgetRenderer {
                 R.id.widget_chip_steps_text,
                 StepFormatter.formatCompact(steps.stepsToday)
             )
-            views.setOnClickPendingIntent(R.id.widget_chip_steps, openAppPendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_chip_steps, healthPendingIntent)
         } else {
             views.setViewVisibility(R.id.widget_chip_steps, View.GONE)
         }
@@ -517,4 +557,8 @@ object AtAGlanceWidgetRenderer {
     private const val REQ_GEMINI_LIVE = 106
     private const val REQ_PREV_CARD = 107
     private const val REQ_OPEN_WEATHER = 108
+    private const val REQ_OPEN_HEALTH = 109
+    private const val REQ_OPEN_WATCH = 110
+    private const val REQ_OPEN_AUDIO = 111
+    private const val REQ_OPEN_CALENDAR = 112
 }
